@@ -10,6 +10,7 @@ settings.ini
 todo.txt
 defualt_dictbook.json
 preset_user.json
+models/
 
 # Local snapshots and generated test datasets
 backups/

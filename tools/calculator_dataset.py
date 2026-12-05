@@ -54,6 +54,13 @@ def _scan_folders(root: str, caption_extension=".txt") -> list:
 # ─── dialog ───────────────────────────────────────────────────────────────────
 
 class CalcDatasetDialog(QDialog):
+    # folder-table column indexes
+    COL_CHECK = 0
+    COL_PATH = 1
+    COL_IMAGES = 2
+    COL_REPEAT = 3
+    COL_EXISTING = 4
+
     def __init__(self, root_folder: str = None, standalone_app = True, parent=None):
         super().__init__(parent)
         self.is_standalone_app = standalone_app
@@ -62,6 +69,7 @@ class CalcDatasetDialog(QDialog):
         self.root_folder = root_folder
         self._folders: list = []
         self._results: list = []
+        self._updating_repeats = False
         self._build_ui()
         self.retranslate_ui()
         if root_folder:
@@ -107,22 +115,31 @@ class CalcDatasetDialog(QDialog):
         self._sel_all_btn.clicked.connect(self._select_all_folders)
         self._desel_all_btn = QPushButton()
         self._desel_all_btn.clicked.connect(self._deselect_all_folders)
+        self._reset_rep_btn = QPushButton()
+        self._reset_rep_btn.setToolTip(tr("calc_reset_repeats_tip"))
+        self._reset_rep_btn.clicked.connect(self._reset_repeats)
         fbar.addWidget(self._sel_all_btn)
         fbar.addWidget(self._desel_all_btn)
+        fbar.addWidget(self._reset_rep_btn)
         root.addLayout(fbar)
 
         # ── folder table ──
-        self._folder_table = QTableWidget(0, 4)
+        self._folder_table = QTableWidget(0, 5)
         hh = self._folder_table.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.Fixed)
         self._folder_table.setColumnWidth(0, 36)
         hh.setSectionResizeMode(1, QHeaderView.Stretch)
-        hh.setSectionResizeMode(2, QHeaderView.Fixed)
-        self._folder_table.setColumnWidth(2, 110)
-        hh.setSectionResizeMode(3, QHeaderView.Fixed)
-        self._folder_table.setColumnWidth(3, 110)
+        for col, width in ((2, 110), (3, 90), (4, 110)):
+            hh.setSectionResizeMode(col, QHeaderView.Fixed)
+            self._folder_table.setColumnWidth(col, width)
         self._folder_table.setSelectionMode(QAbstractItemView.NoSelection)
-        self._folder_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        # Only the Repeats column is editable: its item opts in via Qt.ItemIsEditable.
+        self._folder_table.setEditTriggers(
+            QAbstractItemView.DoubleClicked
+            | QAbstractItemView.SelectedClicked
+            | QAbstractItemView.EditKeyPressed
+        )
+        self._folder_table.itemChanged.connect(self._on_repeat_item_changed)
         self._folder_table.setAlternatingRowColors(True)
         self._folder_table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         root.addWidget(self._folder_table, stretch=2)
@@ -130,20 +147,6 @@ class CalcDatasetDialog(QDialog):
         # ── Middle ──
         middle = QHBoxLayout()
 
-        self._ratio_lbl = QLabel()
-        middle.addWidget(self._ratio_lbl)
-        self._ratio_edit = QLineEdit()
-        self._ratio_edit.setPlaceholderText("e.g. 1,1,1.5")
-        self._ratio_edit.setFixedWidth(130)
-        middle.addWidget(self._ratio_edit)
-
-        self._quick_ratio_btn = QPushButton("~")
-        self._quick_ratio_btn.setToolTip(tr("calc_quick_fill_tip"))
-        self._quick_ratio_btn.setFixedWidth(30)
-        self._quick_ratio_btn.clicked.connect(self._quick_fill_ratio)
-        middle.addWidget(self._quick_ratio_btn)
-
-        middle.addSpacing(8)
         self._batch_lbl = QLabel()
         middle.addWidget(self._batch_lbl)
         self._batch_spin = QSpinBox()
@@ -246,7 +249,6 @@ class CalcDatasetDialog(QDialog):
         bot.addWidget(self._export_btn)
 
         root.addLayout(bot)
-        self._ratio_edit.textChanged.connect(self._clear_results)
         self._batch_spin.valueChanged.connect(self._clear_results)
         self._epoch_spin.valueChanged.connect(self._clear_results)
         self._ceil_cb.toggled.connect(self._clear_results)
@@ -267,15 +269,16 @@ class CalcDatasetDialog(QDialog):
         self._status_lbl.setText(tr("calc_no_folder_scanned"))
         self._sel_all_btn.setText(tr("ldl_select_all"))
         self._desel_all_btn.setText(tr("ldl_deselect_all"))
+        self._reset_rep_btn.setText(tr("calc_reset_repeats_btn"))
         self._folder_table.setHorizontalHeaderLabels([
             "",
             tr("calc_col_folder"),
             tr("calc_col_tagged_images"),
+            tr("calc_col_repeats_input"),
             tr("calc_col_current_repeat"),
         ])
 
         # Middle controls
-        self._ratio_lbl.setText(tr("calc_ratio_label"))
         self._batch_lbl.setText(tr("calc_batch_label"))
         self._epoch_lbl.setText(tr("calc_epoch_label"))
         self._ceil_cb.setText(tr("calc_ceil_steps_cb"))
@@ -287,7 +290,7 @@ class CalcDatasetDialog(QDialog):
         self._result_table.setHorizontalHeaderLabels([
             tr("calc_col_folder"),
             tr("calc_col_tagged_images"),
-            tr("calc_col_ratio"),
+            tr("calc_col_share"),
             tr("calc_col_repeats"),
             tr("calc_col_total_images"),
         ])
@@ -304,7 +307,6 @@ class CalcDatasetDialog(QDialog):
     # ── scanning ──────────────────────────────────────────────────────────────
 
     def _browse_folder(self):
-        from PySide6.QtWidgets import QFileDialog
         folder = QFileDialog.getExistingDirectory(self, tr("calc_browse_dialog_title"))
         if folder:
             self.root_folder = folder
@@ -332,33 +334,43 @@ class CalcDatasetDialog(QDialog):
 
     def _populate_folder_table(self):
         self._folder_table.setRowCount(0)
-        for fd in self._folders:
-            row = self._folder_table.rowCount()
-            self._folder_table.insertRow(row)
+        self._updating_repeats = True
+        try:
+            for fd in self._folders:
+                row = self._folder_table.rowCount()
+                self._folder_table.insertRow(row)
 
-            cb = QCheckBox()
-            cb.setChecked(True)
-            cb.toggled.connect(self._clear_results)
-            cb.setStyleSheet("margin-left:10px;")
-            self._folder_table.setCellWidget(row, 0, cb)
+                cb = QCheckBox()
+                cb.setChecked(True)
+                cb.toggled.connect(self._clear_results)
+                cb.setStyleSheet("margin-left:10px;")
+                self._folder_table.setCellWidget(row, self.COL_CHECK, cb)
 
-            def _item(text, align=Qt.AlignVCenter | Qt.AlignLeft):
-                it = QTableWidgetItem(text)
-                it.setTextAlignment(align)
-                it.setFlags(Qt.ItemIsEnabled)
-                return it
+                def _item(text, align=Qt.AlignVCenter | Qt.AlignLeft):
+                    it = QTableWidgetItem(text)
+                    it.setTextAlignment(align)
+                    it.setFlags(Qt.ItemIsEnabled)
+                    return it
 
-            self._folder_table.setItem(row, 1, _item(fd["rel_path"]))
-            self._folder_table.setItem(row, 2, _item(str(fd["image_count"]), Qt.AlignCenter))
-            rep_text = str(fd["existing_repeat"]) if fd["existing_repeat"] is not None else "-"
-            self._folder_table.setItem(row, 3, _item(rep_text, Qt.AlignCenter))
+                self._folder_table.setItem(row, self.COL_PATH, _item(fd["rel_path"]))
+                self._folder_table.setItem(row, self.COL_IMAGES, _item(str(fd["image_count"]), Qt.AlignCenter))
+
+                repeat_item = QTableWidgetItem("1")
+                repeat_item.setTextAlignment(Qt.AlignCenter)
+                repeat_item.setToolTip(tr("calc_repeat_input_tip"))
+                repeat_item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsEditable)
+                self._folder_table.setItem(row, self.COL_REPEAT, repeat_item)
+
+                rep_text = str(fd["existing_repeat"]) if fd["existing_repeat"] is not None else "-"
+                self._folder_table.setItem(row, self.COL_EXISTING, _item(rep_text, Qt.AlignCenter))
+        finally:
+            self._updating_repeats = False
 
     def _select_all_folders(self):
         for row in range(self._folder_table.rowCount()):
             cb = self._folder_table.cellWidget(row, 0)
             if cb:
                 cb.setChecked(True)
-            cb.toggled.connect(self._clear_results)
 
     def _deselect_all_folders(self):
         for row in range(self._folder_table.rowCount()):
@@ -372,28 +384,39 @@ class CalcDatasetDialog(QDialog):
 
     # ── calculation ───────────────────────────────────────────────────────────
 
-    def _parse_ratios(self, text: str, n: int):
-        parts = [p.strip() for p in text.split(",") if p.strip()]
-        if not parts:
-            raise ValueError("Ratio is empty.")
-        ratios = []
-        for p in parts:
-            try:
-                ratios.append(float(p))
-            except ValueError:
-                raise ValueError(f"Invalid ratio value: '{p}'")
-        if any(not math.isfinite(value) or value <= 0 for value in ratios):
-            raise ValueError(tr("calc_ratio_positive"))
-        while len(ratios) < n:
-            ratios.append(ratios[-1])
-        return ratios[:n]
-
-    def _quick_fill_ratio(self):
-        sel_indices = self._get_selected_indices()
-        if not sel_indices:
+    def _on_repeat_item_changed(self, item):
+        """Validate one Repeats cell; a green cell means the user typed it."""
+        if self._updating_repeats or item.column() != self.COL_REPEAT:
             return
-        quick_val = ",".join(["1"] * len(sel_indices))
-        self._ratio_edit.setText(quick_val)
+        text = item.text().strip()
+        valid = text.isdigit() and int(text) >= 1
+        item.setBackground(QColor("#1a3d1a") if valid else QColor("#5a1a1a"))
+        self._clear_results()
+
+    def _reset_repeats(self):
+        """Put every Repeats cell back to its default of 1."""
+        self._updating_repeats = True
+        try:
+            for row in range(self._folder_table.rowCount()):
+                item = self._folder_table.item(row, self.COL_REPEAT)
+                if item is None:
+                    continue
+                item.setText("1")
+                item.setBackground(QColor())
+        finally:
+            self._updating_repeats = False
+        self._clear_results()
+
+    def _get_repeats(self, indices):
+        """Read one independent repeat per folder; never pooled or rescaled."""
+        repeats = []
+        for idx in indices:
+            item = self._folder_table.item(idx, self.COL_REPEAT)
+            text = item.text().strip() if item is not None else ""
+            if not text.isdigit() or int(text) < 1:
+                raise ValueError(tr("calc_repeat_invalid", value=text or "-"))
+            repeats.append(int(text))
+        return repeats
 
     def _calculate(self):
         sel = self._get_selected_indices()
@@ -401,23 +424,15 @@ class CalcDatasetDialog(QDialog):
             QMessageBox.warning(self, tr("calc_no_selection_title"), tr("calc_no_selection_msg"))
             return
 
-        ratio_text = self._ratio_edit.text().strip()
-        if not ratio_text:
-            QMessageBox.warning(self, tr("calc_no_ratio_title"), tr("calc_no_ratio_msg"))
-            return
-
         try:
-            ratios = self._parse_ratios(ratio_text, len(sel))
+            repeats = self._get_repeats(sel)
         except ValueError as e:
-            QMessageBox.critical(self, tr("calc_invalid_ratio_title"), str(e))
+            QMessageBox.critical(self, tr("calc_invalid_repeat_title"), str(e))
             return
 
         batch     = self._batch_spin.value()
         epochs    = self._epoch_spin.value()
         use_ceil  = self._ceil_cb.isChecked()
-
-        min_r   = min(r for r in ratios if r > 0)
-        repeats = [max(1, round(r / min_r)) for r in ratios]
 
         self._results = []
         total_weighted = 0
@@ -431,7 +446,6 @@ class CalcDatasetDialog(QDialog):
                 "path":        fd["path"],
                 "base_name":   fd["base_name"],
                 "image_count": fd["image_count"],
-                "ratio":       ratios[i],
                 "repeat":      rep,
                 "total_img":   tot,
             })
@@ -448,10 +462,11 @@ class CalcDatasetDialog(QDialog):
         for r in self._results:
             row = self._result_table.rowCount()
             self._result_table.insertRow(row)
+            share = (r["total_img"] / total_weighted * 100) if total_weighted else 0.0
             cells = [
                 (self._folders[r["folder_idx"]]["rel_path"], Qt.AlignLeft | Qt.AlignVCenter),
                 (str(r["image_count"]),  Qt.AlignCenter),
-                (str(r["ratio"]),        Qt.AlignCenter),
+                (f"{share:.1f}%",        Qt.AlignCenter),
                 (str(r["repeat"]),       Qt.AlignCenter),
                 (f"{r['repeat']} x {r['image_count']} = {r['total_img']}", Qt.AlignCenter),
             ]

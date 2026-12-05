@@ -1,2 +1,3 @@
 # GUI and installed-tool mode (AI dependencies stay in the tool's venv).
 PySide6
+Pillow>=11.3.0

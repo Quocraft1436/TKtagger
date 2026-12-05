@@ -21,7 +21,7 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("TKtagger")
     app.setWindowIcon(QIcon(str(resource_path("icons", "tktagger.svg"))))
-    app.setApplicationVersion("1.5.2")
+    app.setApplicationVersion("1.6.0")
 
     # Initialize settings and load language
     initial_lang = settings.language

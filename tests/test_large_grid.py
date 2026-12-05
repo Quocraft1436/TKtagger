@@ -200,12 +200,12 @@ class LargeGridTests(unittest.TestCase):
         # Force a fresh path to observe the real reader invocation.
         new_path = str(Path(self.tmp.name) / 'new.png')
         Path(new_path).write_bytes(Path(self.path).read_bytes())
-        from libs.thumbnail_loader import QImageReader
+        from libs.image_reader import QImageReader
         threads = []
         def reader(path):
             threads.append(threading.get_ident())
             return QImageReader(path)
-        with patch('libs.thumbnail_loader.QImageReader', side_effect=reader):
+        with patch('libs.image_reader.QImageReader', side_effect=reader):
             self.grid.set_data([dict(path=new_path, tags=[])])
             self.wait_for(lambda: self.grid._cards[0]._image_loaded)
         self.assertTrue(threads)

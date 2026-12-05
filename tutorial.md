@@ -75,16 +75,47 @@ Use Undo/Redo to review changes, then click **Save** when you want to write capt
 | Tool | Basic use and scope |
 |---|---|
 | Remove duplicate tags | Open from the Tool menu or press `F5`; processes the currently loaded images in the current folder. |
-| Replace tags | Select tags in the tag panel, click Replace, enter replacement values and confirm; updates loaded images containing matching tags. |
-| Sort tags | Open with `F6`, choose the rules/dictionary group order in the tool window and apply. |
+| Replace tags | Select tags in the tag panel, click Replace, enter replacement values and confirm; updates loaded images containing matching tags. The same tool is also available from the selection menu, limited to the selected images. |
+| Sort tags | Open with `F6`, choose the rules/dictionary group order in the tool window and apply. Resort Tags in the selection menu applies the same operation to the selected images only. |
 | Underscores/spaces | Choose a conversion direction, such as `blue_sky` ↔ `blue sky`; applies to the loaded images. |
 | Clear all tags on selected images | Select images, choose the corresponding Tool menu command and read the confirmation before continuing. |
 
-Tag-editing tools update the in-memory data and history. Check the grid before **Save**. Selecting a few images does not restrict every batch tool to those images; the scope depends on the tool.
+Tag-editing tools update the in-memory data and history. Check the grid before **Save**. The Tool menu commands process the images loaded in the current folder; use the selection menu when you want Replace Tags or Resort Tags to touch only the selected images. Other batch tools still apply to the whole folder.
 
 ## 5. WD14 Tagger
 
-Open with `Ctrl+T` or `F8`. Choose the execution mode, model, general/character tag thresholds and options such as appending to existing captions or skipping images that already have captions. Check the folder scope before running: **Include subfolders** starts at the dataset root shown in the tree.
+Open with `Ctrl+T` or `F8`. Choose the architecture, execution mode, model, tag thresholds and options such as appending to existing captions or skipping images that already have captions. Check the folder scope before running: **Include subfolders** starts at the dataset root shown in the tree.
+
+### Architectures and thresholds
+
+| Architecture | Typical use |
+|---|---|
+| WD14 | Standard SmilingWolf ViT / ConvNext / SwinV2 taggers. |
+| PixAI | PixAI tagger models; category ID 1 is treated as `style`. |
+| Camie Tagger V2 | Also covers CL tagger / cella110n ONNX models. |
+| DBV4 ConvNeXt V2 Huge | DBV4 full ONNX builds. |
+
+Each architecture keeps its own default thresholds, and every category has two columns: **Use this tag** and **Force this tag as the last tag** (off = normal sort position). Both are saved per model. Turning a category off keeps its tags out of the caption; forcing last appends those tags at the end instead of sorting them with the rest.
+
+### Download a model from Hugging Face
+
+Open **Settings → Models** to download tagging models inside the application:
+
+1. Paste an HF token if the repository is gated or private; the field is optional for public models.
+2. Click **Refresh list** to load the available models and their sizes.
+3. Select a model and click **Download Model**; watch the progress bar and use **Pause**, **Resume** or **Stop** at any time.
+4. Models are stored in the `models/` folder next to the application, and the path is shown in the same tab.
+
+Only one download runs at a time. After a download finishes, the model is already available to the WD14 window.
+
+### Prefix tags and undesired tags
+
+Both fields accept several comma-separated tags and complete each token as you type. Suggestions come from dictionary groups (`#GroupName`), dictionary tags including virtual tags, and tags already present in the loaded folder.
+
+- **Prefix:** tags inserted in front of the generated result.
+- **Undesired:** tags removed from the result before it is written.
+
+Typing `#GroupName` expands to every tag of that dictionary group, so you can exclude a whole group in one entry instead of listing tags one by one.
 
 ### Run locally in TKtagger's environment
 
@@ -100,7 +131,9 @@ If you created `.venv` with the launcher's `--setup` option, install the inferen
 ./.venv/bin/python -m pip install -r requirements-local.txt
 ```
 
-Choose **Local**, enter a model repository or select a matching **ONNX** and **selected_tags.csv** pair, then run. Loading a model from a repository may require downloading files. Review the generated tags before saving captions.
+Choose **Local**, enter a model repository, pick a model already downloaded in **Settings → Models**, or select a matching **ONNX** and **selected_tags.csv** pair, then run. Review the generated tags before saving captions.
+
+AVIF images are supported for scanning, thumbnails and tagging; when Qt cannot decode the format, TKtagger falls back to Pillow.
 
 ### Reuse an installed tool
 
@@ -111,7 +144,17 @@ Choose **Local**, enter a model repository or select a matching **ONNX** and **s
 5. Select a detected ONNX model with its `selected_tags.csv`, or enter both paths manually.
 6. Configure the tagging options and run.
 
-This mode uses the tool's existing Python and model to run TKtagger's worker. TKtagger's GUI only needs the dependencies installed by `--setup`; the selected Python environment needs the appropriate inference libraries. If the tool or environment has moved, check the Python and model paths again.
+This mode uses the tool's existing Python and model to run TKtagger's worker. TKtagger's GUI only needs the dependencies installed by `--setup`; the selected Python environment needs the appropriate inference libraries. AVIF images are decoded into temporary PNG copies first, because the tool's environment may have an older Pillow. If the tool or environment has moved, check the Python and model paths again.
+
+### Run log
+
+The tagging worker prints a log to the console it was started from:
+
+- **Header:** architecture, model and vocabulary paths, image count, write mode, options, prefix/undesired counts and every category's threshold, use and force-last value.
+- **Progress:** one line per image, with errors reported inline.
+- **Summary:** tagged, skipped and failed counts, speed, total and unique tags, average/min/max tags per image, per-category totals and the top 10 tags.
+
+Run the application from a terminal to keep this output; the packaged GUI has no console window on Windows.
 
 WD14 results are stored in memory/cache for each folder, including subfolders you have not opened. Review the results, use Undo/Redo as needed and click **Save** to write captions.
 
@@ -119,13 +162,13 @@ WD14 results are stored in memory/cache for each folder, including subfolders yo
 
 1. Open **Dataset Calculator** with `F9`.
 2. Choose the trainer, caption extension and resolution, then scan the dataset folder.
-3. Select the folders to include and enter ratios in row order, for example `1,2,3`.
+3. Select the folders to include, then type a repeat count in the **Repeats** column of each row. The default is `1` and every row is independent; the reset button puts all rows back to `1`. A folder name such as `character_5` is detected and shown in the *current repeat* column, but the value you type wins.
 4. Adjust batch size/epochs for the estimate, then click **Calculate**.
-5. Click **Export TOML** and choose where to save the dataset configuration.
+5. Read the result table — share %, repeats and total images per folder — then click **Export TOML** and choose where to save the dataset configuration.
 
-Calculator counts PNG, JPG/JPEG, WebP and BMP images directly inside each folder. Every image in an exported folder needs a caption with the selected extension. If captions are missing or image counts have changed, correct the data, scan and calculate again.
+Calculator counts PNG, JPG, JPEG, GIF, WebP, BMP and AVIF images directly inside each folder. Every image in an exported folder needs a caption with the selected extension. If captions are missing or image counts have changed, correct the data, scan and calculate again.
 
-The exported file uses the schema for **kohya_ss / sd-scripts** or **Musubi Tuner**. Folder paths stay unchanged; repeats are declared in TOML. Select this file as the dataset config in your trainer. Configure the model, optimizer and actual training epochs in the trainer; Calculator's displayed step count is an estimate.
+The exported file uses the schema for **kohya_ss / sd-scripts** or **Musubi Tuner**. Folder paths stay unchanged; repeats are written per folder as `num_repeats`. Select this file as the dataset config in your trainer. Configure the model, optimizer and actual training epochs in the trainer; Calculator's displayed step count is an estimate.
 
 ## 7. Save your workspace layout
 
@@ -145,3 +188,15 @@ Click **Save** or press `Ctrl+S` to write changed captions from folders held in 
 Backups are stored in `.tktagger-backups` beside the dataset folder being saved. Each completed snapshot contains `data/` and `manifest.json`. A snapshot ending in `.partial` is incomplete.
 
 To recover files, close the application, keep a copy of the current folder, copy the contents of a completed snapshot's `data/` into an empty folder and open that folder in TKtagger. Backups remain until you remove them, so keep track of available disk space.
+
+## 9. Export ZIP
+
+Choose **File → Export ZIP** to pack a finished folder as a single archive:
+
+1. Select the images you want, or select nothing to export every loaded image of the current folder.
+2. Pick the output image format: PNG, JPG, JPEG, WebP, GIF or BMP.
+3. Choose where to save the `.zip` file; the default name follows the folder name.
+4. Watch the progress dialog; **Cancel** discards the archive instead of leaving a partial file.
+5. In the result dialog, drag the ZIP out to your file manager or copy its path.
+
+Each image is re-encoded to the chosen format and its tags are written as a `.txt` file with the same base name, comma-separated. Tags are read from memory, so you do not need to **Save** captions first — the archive always contains the current session's tags. Images with an alpha channel are flattened onto a white background for JPG, JPEG and BMP. If some images fail to encode, TKtagger finishes the archive and lists the failures.

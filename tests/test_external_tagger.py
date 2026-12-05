@@ -97,6 +97,38 @@ Path(sys.argv[2]).write_text(json.dumps([{'path': str(Path(config['target_folder
         self.assertEqual(result[0]['tags'], ['new'])
         self.assertEqual(self.caption.read_text(), 'original')
 
+    def test_external_avif_is_transported_as_png_and_cleaned_up(self):
+        from PIL import Image
+        image = self.dataset / 'original.avif'
+        Image.new('RGBA', (30, 20), (200, 40, 20, 128)).save(image)
+        original = image.read_bytes()
+        worker = self.root / 'tagger_worker.py'
+        worker.write_text("""import json, sys
+from pathlib import Path
+import struct
+config = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+original, prepared = next(iter(config['_prepared_images'].items()))
+data = Path(prepared).read_bytes()
+assert data[:4] == bytes([137, 80, 78, 71])
+assert struct.unpack('>II', data[16:24]) == (30, 20)
+assert data[25] == 6  # RGBA PNG
+assert not config['_image_errors']
+Path(sys.argv[2]).write_text(json.dumps([{'path': original, 'tags': ['new'], 'error': None, 'skipped': False, 'prepared': prepared}]))
+""")
+        with patch.object(external, '__file__', str(self.root / 'external_tagger.py')):
+            result = external.run_external_tagger(self.config)
+        self.assertEqual(result[0]['path'], str(image))
+        self.assertFalse(Path(result[0]['prepared']).exists())
+        self.assertEqual(image.read_bytes(), original)
+        self.assertFalse(image.with_suffix('.txt').exists())
+
+    def test_avif_preparation_errors_remain_per_image(self):
+        broken = self.dataset / 'broken.avif'
+        broken.write_bytes(b'corrupt')
+        prepared, errors = external._prepare_avif_images(self.config, self.root)
+        self.assertEqual(prepared, {})
+        self.assertIn(str(broken), errors)
+
     def test_failed_worker_surfaces_diagnostic(self):
         (self.root / 'tagger_worker.py').write_text("raise RuntimeError('missing dependency')")
         with patch.object(external, '__file__', str(self.root / 'external_tagger.py')):

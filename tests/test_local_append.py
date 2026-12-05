@@ -67,6 +67,29 @@ class LocalAppendTests(unittest.TestCase):
             return backend.run_tagger({'target_folder': str(self.folder),
                                        'write_mode': write_mode, 'append_tags': append_tags})
 
+    def test_prepared_png_is_used_but_results_keep_original_path(self):
+        original = self.folder / 'original.avif'
+        original.write_bytes(b'avif placeholder')
+        prepared = self.folder / 'prepared.png'
+        prepared.write_bytes(b'png placeholder')
+        session = Mock()
+        session.get_inputs.return_value = [Mock(name='input')]
+        session.run.return_value = [[[]]]
+        def preprocess(path):
+            self.assertEqual(path.suffix, '.png')
+            self.assertEqual(path.read_bytes(), b'png placeholder')
+        with patch.multiple(backend, _HAS_ORT=True,
+                            _collect_images=Mock(return_value=[original]),
+                            _resolve_model=Mock(return_value=('model', 'tags')),
+                            _load_tags_csv=Mock(return_value=[]),
+                            _load_session=Mock(return_value=session),
+                            _preprocess_image=Mock(side_effect=preprocess),
+                            _decode_tags=Mock(return_value=['new'])):
+            results = backend.run_tagger({'_prepared_images': {str(original): str(prepared)}})
+        self.assertEqual(results, [dict(path=str(original), tags=['new'], skipped=False, error=None)])
+        self.assertEqual(original.read_bytes(), b'avif placeholder')
+        self.assertFalse(original.with_suffix('.txt').exists())
+
     def test_empty_overwrite_returns_success_without_waiting_or_changing_original(self):
         with patch.object(backend.time, 'sleep', side_effect=AssertionError('Empty caption should be ready')):
             results = self.run_local('overwrite', append_tags=False, decoded_tags=[])

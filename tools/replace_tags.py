@@ -80,7 +80,7 @@ class ReplaceTagsDialog(QDialog):
         return result
 
 
-def run_replace_tags(win) -> bool:
+def run_replace_tags(win, image_indices=None) -> bool:
     selected = win.tag_panel.get_selected_filter_tags()
     if not selected:
         QMessageBox.warning(win, tr("warn_select_tag_replace"),
@@ -98,9 +98,11 @@ def run_replace_tags(win) -> bool:
         return False
 
     # Execute replacement
-    before = win._snapshot()
+    target_indices = range(len(win.images)) if image_indices is None else image_indices
+    before = win._snapshot(target_indices)
     affected = 0
-    for idx, img in enumerate(win.images):
+    for idx in target_indices:
+        img = win.images[idx]
         original_tags = img['tags']
         if not any(tag in replace_map for tag in original_tags):
             continue

@@ -14,12 +14,13 @@ from tools.dict_tags import VirtualTagEngine
 from libs.table_icon import get_icon, get_icon_size
 
 class ResortTagsDialog(QDialog):
-    def __init__(self, all_tags: list, dict_data, dict_path=None, parent=None):
+    def __init__(self, all_tags: list, dict_data, dict_path=None, parent=None, image_indices=None):
         super().__init__(parent)
         self.all_tags = all_tags
         self.dict_data = dict_data
         self.dict_order = parent._dict_order if parent else []
         self.parent_win = parent
+        self.image_indices = image_indices
         self.dict_path = dict_path or getattr(parent, "dict_path", getattr(parent, "_dict_path", "default_dict"))
         self.setup_ui()
         self.check_requirements()
@@ -80,7 +81,7 @@ class ResortTagsDialog(QDialog):
     def handle_confirm(self):
         current_mode_ui = self.stack.currentWidget()
         
-        success, message = current_mode_ui.execute_logic(self.parent_win)
+        success, message = current_mode_ui.execute_logic(self.parent_win, self.image_indices)
         
         if success:
             QMessageBox.information(self, tr("done"), message)
@@ -88,17 +89,19 @@ class ResortTagsDialog(QDialog):
         else:
             QMessageBox.warning(self, tr("error"), message)
 
-def run_operation_sort_tag(win):
+def run_operation_sort_tag(win, image_indices=None):
     if not win.images:
         QMessageBox.information(win, tr("ldl_no_images"), tr("notify_no_image_msg"))
         return False
 
-    if not win.all_folder_tags:
+    target_indices = range(len(win.images)) if image_indices is None else image_indices
+    all_tags = sorted({tag for index in target_indices for tag in win.images[index].get("tags", [])})
+    if not all_tags:
         QMessageBox.information(win, tr("ldl_no_tags"), tr("notify_no_tags_msg"))
         return False
 
     dict_path = getattr(win, "dict_path", getattr(win, "_dict_path", "default_dict"))
-    dlg = ResortTagsDialog(all_tags=win.all_folder_tags, dict_data=win._dict_data, dict_path=dict_path, parent=win)
+    dlg = ResortTagsDialog(all_tags=all_tags, dict_data=win._dict_data, dict_path=dict_path, parent=win, image_indices=image_indices)
     dlg.exec()
 
 # ----------- Simple Ordering -----------------------
@@ -187,7 +190,7 @@ class ResortTagsSimple(QWidget):
     def get_position(self) -> str:
         return "beginning" if self._rb_begin.isChecked() else "ending"
     
-    def execute_logic(self, win):
+    def execute_logic(self, win, image_indices=None):
         chosen = self.get_selected_tags()
         if not chosen:
             return False, tr("notify_no_tag_selected")
@@ -195,10 +198,12 @@ class ResortTagsSimple(QWidget):
         position = self.get_position()
         chosen_set = set(chosen)
         
-        before = win._snapshot()
+        target_indices = range(len(win.images)) if image_indices is None else image_indices
+        before = win._snapshot(target_indices)
         affected = 0
 
-        for idx, img in enumerate(win.images):
+        for idx in target_indices:
+            img = win.images[idx]
             present = [t for t in img['tags'] if t in chosen_set]
             if not present:
                 continue
@@ -445,16 +450,18 @@ class ResortTagsGroups(QWidget):
     def _on_rows_moved(self, *_):
         self._sync_order_from_list()
 
-    def execute_logic(self, win):
+    def execute_logic(self, win, image_indices=None):
         engine = VirtualTagEngine(self.dict_data)
         tag_map = engine.build_tag_map()
 
-        before = win._snapshot()
+        target_indices = range(len(win.images)) if image_indices is None else image_indices
+        before = win._snapshot(target_indices)
 
         affected = 0
         errors = []
 
-        for idx, img in enumerate(win.images):
+        for idx in target_indices:
+            img = win.images[idx]
             try:
                 tags = list(img.get('tags', []))
                 if not tags:

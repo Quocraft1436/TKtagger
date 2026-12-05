@@ -5,13 +5,12 @@ table_icon.py - Mapping icon names to QIcon objects
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap, QPalette
+from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
 
 from libs.app_paths import resource_path
 from libs.settings_manager import settings
-
 
 ICON_DIR = resource_path("icons")
 
@@ -24,13 +23,12 @@ ICON_MAP = {
     "delete": "delete_24dp_E3E3E3_FILL0_wght200_GRAD0_opsz24.svg",
     "replace": "edit_24dp_E3E3E3_FILL0_wght200_GRAD0_opsz24.svg",
     "add": "add_2_24dp_E3E3E3_FILL0_wght200_GRAD0_opsz24.svg",
-
     # File operations
     "save": "save_24dp_E3E3E3_FILL0_wght200_GRAD0_opsz24.svg",
-
     # View
     "view-history": "history_24dp_E3E3E3_FILL0_wght200_GRAD0_opsz24.svg",
     "view-preview": "frame_inspect_24dp_E3E3E3_FILL0_wght200_GRAD0_opsz24.svg",
+    "done": "check_circle_24dp_E3E3E3_FILL0_wght200_GRAD0_opsz24.svg",
 }
 
 
@@ -81,9 +79,7 @@ def load_tinted_icon(path: Path, color: QColor) -> QIcon:
 
     # Dùng alpha của SVG để tạo icon đơn màu
     painter = QPainter(pixmap)
-    painter.setCompositionMode(
-        QPainter.CompositionMode.CompositionMode_SourceIn
-    )
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
     painter.drawPixmap(0, 0, color_pixmap)
     painter.end()
 

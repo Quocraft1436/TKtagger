@@ -75,16 +75,47 @@ Dùng Undo/Redo để kiểm tra lại thay đổi; bấm **Lưu** khi muốn gh
 | Công cụ | Cách dùng cơ bản và phạm vi |
 |---|---|
 | Xóa tag trùng | Mở từ menu Công cụ hoặc `F5`; xử lý danh sách ảnh đang nạp của thư mục hiện tại. |
-| Thay thế tag | Chọn tag trong bảng tag, bấm Thay thế, nhập giá trị mới và xác nhận; thay trên các ảnh đang nạp có tag phù hợp. |
-| Sắp xếp tag | Mở bằng `F6`, chọn quy tắc/thứ tự nhóm từ điển trong cửa sổ công cụ, rồi áp dụng. |
+| Thay thế tag | Chọn tag trong bảng tag, bấm Thay thế, nhập giá trị mới và xác nhận; thay trên các ảnh đang nạp có tag phù hợp. Lệnh này cũng có trong menu selection, chỉ áp dụng cho ảnh đang chọn. |
+| Sắp xếp tag | Mở bằng `F6`, chọn quy tắc/thứ tự nhóm từ điển trong cửa sổ công cụ, rồi áp dụng. Resort Tags trong menu selection làm cùng thao tác nhưng chỉ trên ảnh đang chọn. |
 | Gạch dưới/khoảng trắng | Chọn chiều chuyển đổi, ví dụ `blue_sky` ↔ `blue sky`; áp dụng cho các ảnh đang nạp. |
 | Xóa sạch tag của ảnh đã chọn | Chọn ảnh rồi dùng lệnh tương ứng trong menu Công cụ; đọc hộp xác nhận trước khi tiếp tục. |
 
-Các công cụ chỉnh tag cập nhật dữ liệu trong bộ nhớ và lịch sử. Kiểm tra kết quả trên lưới trước khi **Lưu**. Việc chọn một vài ảnh không tự giới hạn mọi batch tool vào những ảnh đó; phạm vi phụ thuộc từng công cụ.
+Các công cụ chỉnh tag cập nhật dữ liệu trong bộ nhớ và lịch sử. Kiểm tra kết quả trên lưới trước khi **Lưu**. Các lệnh trong menu Công cụ xử lý ảnh đang nạp của thư mục hiện tại; muốn Replace Tags hoặc Resort Tags chỉ tác động ảnh đang chọn thì dùng menu selection. Các batch tool khác vẫn áp dụng cho cả thư mục.
 
 ## 5. WD14 Tagger
 
-Mở bằng `Ctrl+T` hoặc `F8`. Chọn chế độ thực thi, model, ngưỡng nhận diện tag chung/nhân vật và các tùy chọn như thêm vào caption hiện có hoặc bỏ qua ảnh đã có caption. Kiểm tra phạm vi thư mục trước khi chạy; **Bao gồm thư mục con** lấy phạm vi từ thư mục gốc dataset trong cây.
+Mở bằng `Ctrl+T` hoặc `F8`. Chọn kiến trúc, chế độ thực thi, model, ngưỡng nhận diện và các tùy chọn như thêm vào caption hiện có hoặc bỏ qua ảnh đã có caption. Kiểm tra phạm vi thư mục trước khi chạy; **Bao gồm thư mục con** lấy phạm vi từ thư mục gốc dataset trong cây.
+
+### Kiến trúc và ngưỡng
+
+| Kiến trúc | Dùng cho |
+|---|---|
+| WD14 | Tagger ViT / ConvNext / SwinV2 thông thường của SmilingWolf. |
+| PixAI | Model tagger của PixAI; ID nhóm 1 được hiểu là `style`. |
+| Camie Tagger V2 | Tương thích cả CL tagger / model ONNX cella110n. |
+| DBV4 ConvNeXt V2 Huge | Các bản DBV4 full ONNX. |
+
+Mỗi kiến trúc có ngưỡng mặc định riêng, và mỗi nhóm có hai cột tùy chọn: **Dùng tag này** và **Ép tag này thành tag cuối** (mặc định là vị trí sắp xếp thông thường). Hai cột này được lưu theo từng model.
+
+### Tải model từ Hugging Face
+
+Mở **Cài đặt → Mô hình AI** để tải model tagging ngay trong ứng dụng:
+
+1. Nhập HF token nếu repo bị giới hạn hoặc riêng tư; với model công khai thì không bắt buộc.
+2. Bấm **Làm mới danh sách** để nạp danh sách model kèm dung lượng.
+3. Chọn model rồi bấm **Tải mô hình**; theo dõi thanh tiến trình và dùng **Tạm dừng**, **Tiếp tục** hoặc **Dừng** bất cứ lúc nào.
+4. Model được lưu trong thư mục `models/` cạnh ứng dụng; đường dẫn hiển thị ngay trong cùng tab.
+
+Chỉ một lượt tải chạy cùng lúc. Tải xong là model đã dùng được trong cửa sổ WD14.
+
+### Thẻ tiền tố và thẻ loại trừ
+
+Hai ô **Thẻ tiền tố** và **Thẻ không mong muốn** đều nhận nhiều tag phân cách bằng dấu phẩy và gợi ý từng từ khi bạn gõ. Nguồn gợi ý gồm tên nhóm từ điển (`#TenNhom`), tag trong từ điển kể cả tag ảo, và tag đã có trong thư mục đang nạp.
+
+- **Thẻ tiền tố:** chèn vào trước kết quả model sinh ra.
+- **Thẻ không mong muốn:** xóa khỏi kết quả trước khi ghi.
+
+Ô **Thẻ không mong muốn** chấp nhận tên nhóm dạng `#TenNhom` và tự mở rộng thành toàn bộ tag của nhóm đó khi chạy, nên bạn có thể loại trừ cả nhóm bằng một lần nhập thay vì liệt kê từng tag.
 
 ### Chạy Local trong môi trường TKtagger
 
@@ -100,7 +131,9 @@ Nếu đã tạo `.venv` bằng launcher `--setup`, cài thêm thư viện suy l
 ./.venv/bin/python -m pip install -r requirements-local.txt
 ```
 
-Chọn **Local**, nhập repo model hoặc chọn cặp file **ONNX** và **selected_tags.csv** tương ứng, rồi chạy. Lấy model từ repo có thể cần tải file qua mạng. Kiểm tra tag sinh ra trước khi lưu caption.
+Chọn **Local**, nhập repo model, chọn model đã tải ở **Cài đặt → Model**, hoặc chọn cặp file **ONNX** và **selected_tags.csv** tương ứng, rồi chạy. Kiểm tra tag sinh ra trước khi lưu caption.
+
+Định dạng AVIF được hỗ trợ khi quét, làm thumbnail và gắn tag; khi Qt không giải mã được thì TKtagger tự chuyển sang Pillow.
 
 ### Reuse an installed tool — dùng lại tool đã cài
 
@@ -111,7 +144,17 @@ Chọn **Local**, nhập repo model hoặc chọn cặp file **ONNX** và **sele
 5. Chọn model ONNX được tìm thấy cùng `selected_tags.csv`, hoặc nhập hai đường dẫn thủ công.
 6. Thiết lập tùy chọn gắn tag và chạy.
 
-Chế độ này dùng Python và model có sẵn của tool để chạy worker TKtagger. Phần giao diện TKtagger chỉ cần các thư viện từ bước `--setup`; môi trường Python đã chọn cần có các thư viện suy luận phù hợp. Nếu tool hoặc môi trường đã được di chuyển, kiểm tra lại đường dẫn Python và model.
+Chế độ này dùng Python và model có sẵn của tool để chạy worker TKtagger. Phần giao diện TKtagger chỉ cần các thư viện từ bước `--setup`; môi trường Python đã chọn cần có các thư viện suy luận phù hợp. Ảnh AVIF được giải mã thành bản PNG tạm trước, vì môi trường của tool có thể dùng Pillow cũ. Nếu tool hoặc môi trường đã được di chuyển, kiểm tra lại đường dẫn Python và model.
+
+### Nhật ký chạy
+
+Worker gắn tag in log ra console mà bạn khởi chạy ứng dụng:
+
+- **Phần đầu:** kiến trúc, đường dẫn model và vocabulary, số ảnh, chế độ ghi, các tùy chọn, số thẻ tiền tố/thẻ loại trừ cùng ngưỡng, trạng thái dùng và ép-cuối của từng nhóm.
+- **Tiến trình:** mỗi ảnh một dòng, lỗi được ghi ngay tại dòng đó.
+- **Tổng kết:** số ảnh đã gắn, bỏ qua và lỗi; tốc độ; tổng số và số tag khác nhau; trung bình/tối thiểu/tối đa tag mỗi ảnh; tổng theo nhóm và top 10 tag.
+
+Hãy chạy ứng dụng từ terminal để giữ lại log; bản GUI đóng gói trên Windows không có cửa sổ console.
 
 Kết quả WD14 được đưa vào bộ nhớ/cache từng thư mục, kể cả thư mục con chưa mở. Kiểm tra kết quả, dùng Undo/Redo khi cần và bấm **Lưu** để ghi caption.
 
@@ -119,13 +162,13 @@ Kết quả WD14 được đưa vào bộ nhớ/cache từng thư mục, kể c�
 
 1. Mở **Dataset Calculator** bằng `F9`.
 2. Chọn trainer, phần mở rộng caption và độ phân giải; quét thư mục dataset.
-3. Chọn các thư mục cần dùng, nhập tỷ lệ theo thứ tự dòng, ví dụ `1,2,3`.
+3. Chọn các thư mục cần dùng, rồi nhập số vòng lặp vào cột **Vòng lặp** của từng dòng. Mặc định là `1` và mỗi dòng độc lập; nút **Đặt lại** sẽ trả mọi dòng về `1`. Tên thư mục dạng `character_5` được nhận diện và hiển thị ở cột **Lần lặp hiện tại**, nhưng giá trị bạn nhập sẽ thắng.
 4. Chỉnh batch/epochs để xem ước tính, rồi bấm **Tính toán**.
-5. Bấm **Xuất TOML**, chọn nơi lưu file cấu hình dataset.
+5. Xem bảng kết quả gồm **Tỷ trọng**, **Lần lặp** và **Tổng số ảnh** của từng thư mục, rồi bấm **Xuất TOML**, chọn nơi lưu file cấu hình dataset.
 
-Calculator đếm ảnh PNG, JPG/JPEG, WebP và BMP trực tiếp trong từng thư mục. Mỗi ảnh trong thư mục xuất cần có caption đúng phần mở rộng đã chọn. Nếu thiếu caption hoặc số ảnh đã đổi, sửa dữ liệu rồi quét và tính lại.
+Calculator đếm ảnh PNG, JPG, JPEG, GIF, WebP, BMP và AVIF trực tiếp trong từng thư mục. Mỗi ảnh trong thư mục xuất cần có caption đúng phần mở rộng đã chọn. Nếu thiếu caption hoặc số ảnh đã đổi, sửa dữ liệu rồi quét và tính lại.
 
-File xuất có cấu trúc riêng cho **kohya_ss / sd-scripts** hoặc **Musubi Tuner**. Đường dẫn thư mục giữ nguyên; repeat được khai báo trong TOML. Chọn file này làm dataset config trong trainer. Model, optimizer và epochs huấn luyện thực tế được thiết lập trong trainer; số bước Calculator hiển thị là ước tính.
+File xuất có cấu trúc riêng cho **kohya_ss / sd-scripts** hoặc **Musubi Tuner**. Đường dẫn thư mục giữ nguyên; repeat được ghi theo từng thư mục dưới dạng `num_repeats`. Chọn file này làm dataset config trong trainer. Model, optimizer và epochs huấn luyện thực tế được thiết lập trong trainer; số bước Calculator hiển thị là ước tính.
 
 ## 7. Lưu thói quen bố trí giao diện
 
@@ -145,3 +188,15 @@ Bấm **Lưu** hoặc `Ctrl+S` để ghi caption thay đổi của các thư m�
 Backup nằm trong `.tktagger-backups` bên cạnh thư mục dataset được lưu. Mỗi snapshot hoàn tất có thư mục `data/` và `manifest.json`. Snapshot có hậu tố `.partial` là bản chưa hoàn tất.
 
 Để khôi phục: đóng ứng dụng, giữ một bản thư mục hiện tại, chép nội dung `data/` của snapshot hoàn tất vào một thư mục trống, rồi mở thư mục đó bằng TKtagger. Backup được giữ cho đến khi bạn xóa nên cần theo dõi dung lượng ổ đĩa.
+
+## 9. Xuất ZIP
+
+Chọn **Tệp → Xuất ZIP** để đóng gói thư mục đã xong thành một file:
+
+1. Chọn ảnh cần xuất, hoặc không chọn ảnh nào để xuất toàn bộ ảnh đang nạp của thư mục hiện tại.
+2. Chọn định dạng ảnh đầu ra: PNG, JPG, JPEG, WebP, GIF hoặc BMP.
+3. Chọn nơi lưu file `.zip`; tên mặc định theo tên thư mục.
+4. Theo dõi hộp thoại tiến trình; **Huỷ** sẽ xóa luôn bản chưa hoàn tất thay vì để lại file lỗi.
+5. Ở hộp thoại kết quả, kéo file ZIP ra trình quản lý tệp hoặc lấy đường dẫn.
+
+Mỗi ảnh được tái mã hoá theo định dạng đã chọn, tag của ảnh được ghi thành file `.txt` cùng tên gốc, phân cách bằng dấu phẩy. Tag lấy trực tiếp từ bộ nhớ nên không cần **Lưu** caption trước — file ZIP luôn chứa tag của phiên hiện tại. Ảnh có kênh alpha được ép xuống nền trắng khi xuất JPG, JPEG và BMP. Nếu có ảnh mã hoá lỗi, ứng dụng vẫn hoàn tất bản ZIP và liệt kê các ảnh lỗi.

@@ -1,6 +1,8 @@
 """Translation coverage, interpolation safety and actual Qt language selection."""
 import ast
 from collections import Counter
+import contextlib
+import io
 import json
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -81,13 +83,18 @@ class LanguageTests(unittest.TestCase):
             self.assertEqual(settings.language, 'ja')
 
     def test_literal_translation_keys_in_app_are_defined(self):
+        """Catch tr('key') and wrapper calls such as self._tr('key', 'fallback')."""
         used = set()
         for path in [*ROOT.glob('*.py'), *(ROOT / 'tools').glob('*.py')]:
             for node in ast.walk(ast.parse(path.read_text())):
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                        and node.func.id == 'tr' and node.args
-                        and isinstance(node.args[0], ast.Constant)
-                        and isinstance(node.args[0].value, str)):
+                if not isinstance(node, ast.Call):
+                    continue
+                func = node.func
+                called = func.id if isinstance(func, ast.Name) else (
+                    func.attr if isinstance(func, ast.Attribute) else None)
+                if called not in ('tr', '_tr') or not node.args:
+                    continue
+                if isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
                     used.add(node.args[0].value)
         self.assertEqual(used - self.english.keys(), set())
 
@@ -114,3 +121,30 @@ class LanguageTests(unittest.TestCase):
                         self.addCleanup(wd14.deleteLater)
                         self.assertEqual(wd14.windowTitle(), i18n.tr('waifu_win_title'))
                         self.assertEqual(wd14._tool_path_lbl.text(), i18n.tr('waifu_tool_path'))
+
+    def test_dynamic_category_keys_are_defined_and_unknown_ones_stay_silent(self):
+        """waifu_threshold_<category> là key động → phải có bản dịch cho mọi category,
+        còn category lạ phải fall về nhãn dễ đọc mà không in warning."""
+        from tools.tagger_logic import CATEGORY_ORDER
+
+        for path in sorted((ROOT / 'lang').glob('*.json')):
+            data = json.loads(path.read_text(encoding='utf-8'))
+            for category in CATEGORY_ORDER:
+                with self.subTest(language=path.stem, category=category):
+                    self.assertIn(f'waifu_threshold_{category}', data)
+
+        with tempfile.TemporaryDirectory() as directory:
+            backend = QSettings(str(Path(directory) / 'settings.ini'), QSettings.IniFormat)
+            with patch.object(settings, '_settings', backend):
+                for code in sorted(i18n.get_dynamic_lang()):
+                    i18n.set_language(code)
+                    for category in (*CATEGORY_ORDER, 'category_7'):
+                        with self.subTest(language=code, category=category):
+                            stdout = io.StringIO()
+                            with contextlib.redirect_stdout(stdout):
+                                label = WaifuTaggerWindow._category_label(category)
+                            self.assertNotIn('missing key', stdout.getvalue())
+                            if category == 'category_7':
+                                self.assertEqual(label, 'Category 7')
+                            else:
+                                self.assertNotEqual(label, f'waifu_threshold_{category}')

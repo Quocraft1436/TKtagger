@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt, QPoint, QSize
 from PySide6.QtGui import QPixmap, QCursor, QWheelEvent, QMouseEvent, QIcon
 
 from libs.i18n import tr
+from libs.image_reader import read_image
 
 # ──────────────────────────────────────────────────────────
 #  Zoom canvas
@@ -235,7 +236,7 @@ class PreviewDock(QDockWidget):
     def show_image(self, path: str):
         self._name_label.setText(os.path.basename(path) if path else "—")
         if path:
-            px = QPixmap(path)
+            px = QPixmap.fromImage(read_image(path))
             if not px.isNull():
                 self._canvas.set_pixmap(px)
                 self._sync_slider_to_canvas()

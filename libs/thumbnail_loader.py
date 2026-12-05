@@ -1,8 +1,8 @@
 """Bounded asynchronous thumbnail decoding; QPixmap creation stays on the UI thread."""
 from collections import OrderedDict
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, QSize, Qt
-from PySide6.QtGui import QImageReader
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt
+from libs.image_reader import read_image
 
 
 class _Signals(QObject):
@@ -23,15 +23,7 @@ class _Decode(QRunnable):
             if not path:
                 self.signals.finished.emit(self.key, image)
                 return
-            reader = QImageReader(path)
-            reader.setAutoTransform(True)
-            size = reader.size()
-            if size.isValid():
-                reader.setScaledSize(size.scaled(QSize(width, width), Qt.KeepAspectRatio))
-            image = reader.read()
-            # Some image plugins ignore scaledSize.
-            if not image.isNull() and (image.width() > width or image.height() > width):
-                image = image.scaled(width, width, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            image = read_image(path, width)
         except Exception:
             pass
         try:
