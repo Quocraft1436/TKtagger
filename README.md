@@ -141,9 +141,9 @@ If backup fails, caption saving stops. Snapshots consume disk space and are kept
 - [x] Extra tagging architectures, undesired-tag filtering and AVIF support.
 - [x] In-app Hugging Face model downloads with token and pause/resume.
 - [x] ZIP export with re-encoded images and per-image `.txt` captions.
-- [ ] Improve large-dataset responsiveness based on measured bottlenecks.
+- [x] Improve large-dataset responsiveness based on measured bottlenecks.
 - [ ] Expand automated regression coverage and trainer-configuration checks.
->>>>>>> ff46dce (upgrade wd14 model and some feature)
+- [x](upgrade wd14 model and some feature)
 - [ ] Refine usability, translations and tutorials from user feedback.
 
 Future items describe maintenance priorities, not a fixed release schedule.
