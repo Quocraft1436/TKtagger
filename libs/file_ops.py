@@ -71,7 +71,7 @@ def save_tags(txt_path: str, tags: list) -> bool:
         ext = normalize_caption_extension(_get_tag_extension())
         base_path = os.path.splitext(txt_path)[0]
         file_path = f"{base_path}.{ext}"
-        backup_folder(Path(file_path).parent, "save_tags")
+        backup_folder(Path(file_path).parent, "save_tags", extensions=[ext])
         _write_tags(file_path, tags)
         return True
     except Exception as e:
@@ -157,7 +157,7 @@ def save_all_images(images: list) -> int:
     # Back up all involved folders before the first write in this action.
     folders = sorted({str(Path(img['txt_path']).resolve().parent) for img in pending})
     for folder in folders:
-        backup_folder(folder, "save_all_images")
+        backup_folder(folder, "save_all_images", extensions=[ext])
     count = 0
     for img in pending:
         file_path = os.path.splitext(img['txt_path'])[0] + '.' + ext

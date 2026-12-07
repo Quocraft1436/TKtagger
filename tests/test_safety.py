@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from libs.backup_manager import backup_folder, backup_api_folder, BACKUP_DIR
@@ -27,21 +28,37 @@ class DatasetSafetyTests(unittest.TestCase):
         return load_folder_images(str(self.folder))
 
     def snapshots(self):
-        return sorted((self.folder.parent / BACKUP_DIR).glob('*/*/data'))
+        return sorted((self.folder.parent / BACKUP_DIR).glob('*/*.zip'))
 
-    def test_save_preserves_complete_folder_and_previous_versions(self):
+    def read(self, snapshot, name):
+        with zipfile.ZipFile(snapshot) as zf:
+            return zf.read('data/' + name)
+
+    def names(self, snapshot):
+        with zipfile.ZipFile(snapshot) as zf:
+            return set(zf.namelist())
+
+    def test_save_snapshots_text_only_and_keeps_previous_versions(self):
         nested = self.folder / 'nested'
         nested.mkdir()
         (nested / 'keep.bin').write_bytes(b'other data')
         self.assertTrue(save_tags(str(self.caption), ['new']))
         first = self.snapshots()[0]
-        self.assertEqual((first / 'sample.txt').read_text(), 'original, tag')
-        self.assertEqual((first / 'sample.png').read_bytes(), b'original image bytes')
-        self.assertEqual((first / 'nested/keep.bin').read_bytes(), b'other data')
+        self.assertEqual(self.read(first, 'sample.txt'), b'original, tag')
+        self.assertEqual(self.names(first), {'data/sample.txt', 'manifest.json'})
         self.assertTrue(save_tags(str(self.caption), ['latest']))
         self.assertEqual(len(self.snapshots()), 2)
-        self.assertFalse(any(p.name == BACKUP_DIR for p in self.snapshots()[1].rglob('*')))
-        self.assertEqual((self.snapshots()[1] / 'sample.txt').read_text(), 'new')
+        self.assertEqual(self.read(self.snapshots()[1], 'sample.txt'), b'new')
+
+    def test_identical_content_does_not_create_duplicate_snapshot(self):
+        first = backup_folder(self.folder)
+        self.assertEqual(backup_folder(self.folder), first)
+        self.assertEqual(len(self.snapshots()), 1)
+
+    def test_custom_caption_extension_is_backed_up(self):
+        (self.folder / 'sample.mycap').write_text('custom')
+        snapshot = backup_folder(self.folder, extensions=['mycap'])
+        self.assertIn('data/sample.mycap', self.names(snapshot))
 
     def test_batch_one_snapshot_per_folder(self):
         (self.folder / 'second.png').write_bytes(b'image2')
@@ -70,12 +87,11 @@ class DatasetSafetyTests(unittest.TestCase):
         self.assertTrue(all(img['modified'] for img in images))
 
     def test_partial_copy_never_becomes_complete_backup(self):
-        with patch('libs.backup_manager.shutil.copytree', side_effect=OSError('copy failed')):
+        with patch('libs.backup_manager.zipfile.ZipFile.write', side_effect=OSError('copy failed')):
             self.assertFalse(save_tags(str(self.caption), ['lost']))
         self.assertEqual(self.caption.read_text(), 'original, tag')
-        entries = list((self.folder.parent / BACKUP_DIR).glob('*/*'))
-        self.assertTrue(entries)
-        self.assertTrue(all(p.name.endswith('.partial') for p in entries))
+        self.assertEqual(self.snapshots(), [])
+        self.assertEqual(list((self.folder.parent / BACKUP_DIR).glob('*/*.partial')), [])
 
     def test_atomic_failure_preserves_original_and_modified_flag(self):
         images = self.images()
@@ -156,7 +172,7 @@ class DatasetSafetyTests(unittest.TestCase):
         backup_folder(nested)
         with self.assertRaisesRegex(ValueError, 'existing backup archives'):
             backup_api_folder(self.folder, recursive=True)
-        self.assertTrue(backup_api_folder(self.folder, recursive=False).is_dir())
+        self.assertTrue(backup_api_folder(self.folder, recursive=False).is_file())
 
     def test_api_requires_explicit_folder(self):
         with self.assertRaises(ValueError):
