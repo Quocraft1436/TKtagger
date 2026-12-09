@@ -181,13 +181,9 @@ Vào **Cài đặt → Không gian làm việc**:
 
 Các nút này áp dụng ngay. Bản lưu gồm cửa sổ, dock/tab, trạng thái ẩn/hiện, chế độ lưới, chiều cao thẻ, số cột thủ công và vị trí chèn tag. Nội dung dataset và lịch sử Undo/Redo thuộc phiên chỉnh sửa, không nằm trong file workspace.
 
-## 8. Lưu caption và dataset backup
+## 8. Lưu caption
 
-Bấm **Lưu** hoặc `Ctrl+S` để ghi caption thay đổi của các thư mục đang giữ trong phiên. Ứng dụng tạo snapshot đầy đủ cho từng thư mục bị ảnh hưởng trước khi ghi caption. Backup lỗi thì dừng lưu.
-
-Backup nằm trong `.tktagger-backups` bên cạnh thư mục dataset được lưu. Mỗi snapshot hoàn tất có thư mục `data/` và `manifest.json`. Snapshot có hậu tố `.partial` là bản chưa hoàn tất.
-
-Để khôi phục: đóng ứng dụng, giữ một bản thư mục hiện tại, chép nội dung `data/` của snapshot hoàn tất vào một thư mục trống, rồi mở thư mục đó bằng TKtagger. Backup được giữ cho đến khi bạn xóa nên cần theo dõi dung lượng ổ đĩa.
+Bấm **Lưu** hoặc `Ctrl+S` để ghi caption thay đổi của các thư mục đang giữ trong phiên. Ứng dụng ghi thẳng các file caption đó. Undo/Redo vẫn chỉ chỉnh sửa trong phiên làm việc.
 
 ## 9. Xuất ZIP
 

@@ -46,7 +46,7 @@ Dự án có sử dụng công cụ AI để hỗ trợ viết và tổ chức l
 - **Xuất ZIP:** tái mã hoá ảnh sang PNG, JPG, JPEG, WEBP, GIF hoặc BMP và gói tag của mỗi ảnh thành file `.txt` tương ứng; hộp thoại kết quả hỗ trợ kéo thả.
 - **Phím tắt tùy chỉnh:** phím chính và phím thay thế cho các lệnh Tệp, Chỉnh sửa và Công cụ, có kiểm tra xung đột.
 - **Không gian làm việc:** lưu, nhập/xuất JSON, đặt lại và bật tự động lưu bố cục dock cùng tùy chọn thao tác.
-- **Dataset backup:** tạo bản sao thư mục trước khi lưu caption thay đổi.
+
 
 ## Tải model
 
@@ -101,7 +101,7 @@ Launcher ưu tiên `.venv` của dự án, sau đó `venv`, rồi Python hệ th
 
 Chọn tại **Cài đặt → Chung → Ngôn ngữ**. README có bản tiếng Anh và tiếng Việt qua liên kết ở đầu trang.
 
-## Automated testing và dataset backup
+## Automated testing
 
 Chạy kiểm thử hồi quy bằng Python của dự án sau bước thiết lập giao diện:
 
@@ -117,15 +117,7 @@ Chạy kiểm thử hồi quy bằng Python của dự án sau bước thiết l
 
 Xem [Automated testing](tests/README.md) để chạy bộ kiểm thử đầy đủ và đo hiệu năng.
 
-Các chỉnh sửa tag và kết quả WD14 nằm trong bộ nhớ cho tới khi bấm **Lưu**. Trước khi ghi caption thay đổi, ứng dụng sao lưu từng thư mục bị ảnh hưởng vào:
-
-```text
-<thư_mục_cha>/.tktagger-backups/<tên_thư_mục>_<hash>/<timestamp>_<id>/
-├── data/
-└── manifest.json
-```
-
-Nếu backup lỗi, việc lưu caption dừng lại. Các bản sao chiếm dung lượng và được giữ cho đến khi bạn xóa. Undo/Redo chỉnh sửa trong phiên làm việc; để khôi phục file đã ghi, dùng thư mục `data/` của bản backup. Xem [hướng dẫn lưu và khôi phục](tutorial_vi.md#8-lưu-caption-và-dataset-backup).
+Các chỉnh sửa tag và kết quả WD14 nằm trong bộ nhớ cho tới khi bấm **Lưu**. **Lưu** ghi thẳng caption đã thay đổi. Undo/Redo chỉnh sửa trong phiên làm việc. Xem [hướng dẫn lưu caption](tutorial_vi.md#8-lưu-caption).
 
 ## Roadmap
 

@@ -46,7 +46,7 @@ This project uses AI coding tools to help write and refactor code, investigate i
 - **Export ZIP:** re-encode images to PNG, JPG, JPEG, WEBP, GIF or BMP and pack each image's tags as a `.txt` next to it; the result dialog accepts drag-and-drop.
 - **Custom shortcuts:** primary and alternative bindings for File, Edit and Tool menu commands, with conflict checks.
 - **Saved workspace:** save, import/export JSON, reset or enable automatic saving of dock layout and editing preferences.
-- **Dataset backup:** folder snapshots before saving changed captions.
+
 
 ## Downloading models
 
@@ -101,7 +101,7 @@ The launchers prefer the project's `.venv`, then `venv`, then the system Python.
 
 Choose the interface language in **Settings → General**. README translations are available in English and Vietnamese through the links above.
 
-## Automated testing and dataset backup
+## Automated testing
 
 Run the regression checks with the project Python after GUI setup:
 
@@ -117,15 +117,7 @@ Run the regression checks with the project Python after GUI setup:
 
 See [Automated testing](tests/README.md) for the full runner and performance checks.
 
-Tag edits and WD14 results stay in memory until **Save**. Before writing changed captions, the application snapshots each affected folder under:
-
-```text
-<parent>/.tktagger-backups/<folder>_<hash>/<timestamp>_<id>/
-├── data/
-└── manifest.json
-```
-
-If backup fails, caption saving stops. Snapshots consume disk space and are kept until you remove them. Undo/Redo edits the current session; recovering files already written to disk uses the backup's `data/` folder. See the [tutorial](tutorial.md#8-save-captions-and-dataset-backup) for the save and recovery workflow.
+Tag edits and WD14 results stay in memory until **Save**. **Save** writes the changed captions directly. Undo/Redo edits the current session. See the [tutorial](tutorial.md#8-save-captions) for the save workflow.
 
 ## Roadmap
 - [x] Basic tagger UI

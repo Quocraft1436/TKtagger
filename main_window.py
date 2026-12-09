@@ -32,7 +32,6 @@ from PySide6.QtWidgets import (
 from dialogs import AboutDialog, ExportZipDialog
 from history_window import HistoryWindow
 from image_grid import ImageGrid
-from libs.backup_manager import BACKUP_DIR
 from libs.file_ops import load_folder_images, save_all_images
 from libs.folder_loader import FolderLoader
 from libs.handle_export_zip import run_export_zip
@@ -830,7 +829,7 @@ class MainWindow(QMainWindow):
         try:
             count = save_all_images(all_images)
         except Exception as exc:
-            QMessageBox.critical(self, "Save failed", f"Backup/save failed: {exc}")
+            QMessageBox.critical(self, "Save failed", f"Save failed: {exc}")
             return False
         if count:
             QMessageBox.information(

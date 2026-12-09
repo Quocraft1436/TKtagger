@@ -181,13 +181,9 @@ Open **Settings → Workspace**:
 
 These controls apply immediately. A workspace stores window geometry, dock positions/tabs, visibility, grid mode, card height, manual column count and tag insertion order. Dataset content and Undo/Redo history belong to the editing session and are not included in workspace files.
 
-## 8. Save captions and dataset backup
+## 8. Save captions
 
-Click **Save** or press `Ctrl+S` to write changed captions from folders held in the session. The application creates a complete snapshot of each affected folder before writing captions. Saving stops if backup fails.
-
-Backups are stored in `.tktagger-backups` beside the dataset folder being saved. Each completed snapshot contains `data/` and `manifest.json`. A snapshot ending in `.partial` is incomplete.
-
-To recover files, close the application, keep a copy of the current folder, copy the contents of a completed snapshot's `data/` into an empty folder and open that folder in TKtagger. Backups remain until you remove them, so keep track of available disk space.
+Click **Save** or press `Ctrl+S` to write changed captions from folders held in the session. The application writes those caption files directly. Undo/Redo still edits the current session only.
 
 ## 9. Export ZIP
 

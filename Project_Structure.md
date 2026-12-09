@@ -27,7 +27,7 @@ TKtagger/
 ├── requirements-local.txt      # Thư viện bổ sung để chạy WD14 Local
 ├── libs/
 │   ├── app_paths.py
-│   ├── backup_manager.py
+│   ├── backup_manager.py       # Chỉ còn tên thư mục snapshot cũ để bộ quét bỏ qua
 │   ├── dataset_config.py
 │   ├── file_formats.py
 │   ├── file_ops.py
@@ -81,8 +81,8 @@ TKtagger/
 |---|---|
 | [app_paths.py](libs/app_paths.py) | Xác định đường dẫn tài nguyên và dữ liệu cấu hình. |
 | [file_formats.py](libs/file_formats.py) | Danh sách `SUPPORTED_FORMATS` (PNG, JPG, JPEG, GIF, BMP, WebP, AVIF) và kiểm tra phần mở rộng caption. |
-| [file_ops.py](libs/file_ops.py) | Đọc ảnh/caption, ghi caption và kết hợp bước dataset backup trước khi Save. |
-| [backup_manager.py](libs/backup_manager.py) | Tạo snapshot thư mục cùng manifest; đánh dấu bản chưa hoàn tất bằng `.partial`. |
+| [file_ops.py](libs/file_ops.py) | Đọc ảnh/caption và ghi caption khi Save. |
+| [backup_manager.py](libs/backup_manager.py) | Giữ tên `.tktagger-backups` để bộ quét bỏ qua snapshot cũ. Không còn tạo snapshot. |
 | [folder_loader.py](libs/folder_loader.py) | Đọc dữ liệu thư mục trên worker và trả kết quả về giao diện. |
 | [thumbnail_loader.py](libs/thumbnail_loader.py) | Giải mã thumbnail nền và quản lý cache có giới hạn bộ nhớ. |
 | [image_reader.py](libs/image_reader.py) | Đọc ảnh bằng `QImageReader`, tự động fallback sang Pillow cho định dạng Qt không giải mã được (ví dụ AVIF). |
@@ -118,7 +118,7 @@ TKtagger/
 1. Launcher mở `main.py`; cửa sổ chính khởi tạo UI, cài đặt và workspace.
 2. `folder_loader.py` đọc metadata ảnh/caption. `image_grid.py` chỉ tạo các thẻ cần hiển thị và yêu cầu thumbnail từ worker.
 3. Thao tác chỉnh tag cập nhật dữ liệu trong RAM và ghi chênh lệch vào HistoryManager. Cache giữ dữ liệu của các thư mục đã làm việc trong phiên.
-4. Save gom ảnh đã thay đổi, hoàn tất backup rồi ghi caption qua `file_ops.py`.
+4. Save gom ảnh đã thay đổi rồi ghi caption qua `file_ops.py`.
 5. WD14 trả kết quả về cửa sổ chính để cập nhật RAM/cache. Calculator xuất cấu hình dataset TOML; workspace xuất bố cục JSON.
 6. File → Export ZIP gọi `handle_export_zip.py`, lấy tag trực tiếp từ RAM (không cần Save trước) rồi đóng gói ảnh đã tái mã hoá cùng file `.txt`; `ExportZipDialog` cho phép kéo tệp ra ngoài.
 7. Tab Cài đặt → Model gọi `HFDownloaderWorker` tải model vào thư mục `models/`; chỉ một lượt tải chạy cùng lúc.
@@ -131,4 +131,4 @@ TKtagger/
 - `requirements.txt`: PySide6 và `Pillow>=11.3.0` (giải mã AVIF, tái mã hoá khi xuất ZIP). Pillow không còn nằm trong `requirements-local.txt`.
 - `icons/tktagger.svg`: icon ứng dụng. `src/Screenshot_20260831_112158.png` là ảnh minh họa trong README.
 - `tests/`: automated testing cho dữ liệu, UI, Undo/Redo, export và workspace; có thêm benchmark lưới ảnh. Xem [hướng dẫn kiểm thử](tests/README.md).
-- `.tktagger-backups/`: snapshot nằm cạnh thư mục dataset được lưu. Đây là dữ liệu phục hồi do ứng dụng tạo, tách khỏi mã nguồn.
+- `.tktagger-backups/`: thư mục snapshot do phiên bản cũ tạo cạnh dataset. Ứng dụng không còn ghi vào đó; bộ quét vẫn bỏ qua tên này.
