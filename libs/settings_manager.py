@@ -172,41 +172,6 @@ class SettingsManager(QObject):
         self.set_value(KEY_ICON_SIZE, size)
 
 
-    # ── Supported languages (auto-detect) ─────────────────────────────────────
-    @staticmethod
-    def get_supported_languages() -> list[tuple[str, str]]:
-        """
-        Auto-detect supported languages from lang/ folder.
-        Returns list of (code, name) tuples.
-        e.g., [("en", "English"), ("vi", "Tiếng Việt")]
-        """
-        lang_dir = resource_path("lang")
-        supported = []
-        
-        # Build a name map for language codes
-        lang_names = {
-            "en": "English",
-            "vi": "Tiếng Việt",
-            "es": "Español",
-            "fr": "Français",
-            "de": "Deutsch",
-            "ja": "日本語",
-            "zh": "简体中文",
-            "ko": "한국어",
-            "ru": "Русский",
-        }
-        
-        if lang_dir.exists():
-            for lang_file in sorted(lang_dir.glob("*.json")):
-                code = lang_file.stem
-                name = lang_names.get(code, code.upper())
-                supported.append((code, name))
-        
-        # Fallback: at least return English
-        if not supported:
-            supported = [("en", "English")]
-        
-        return supported
 
     # ── Recent files ──────────────────────────────────────────────────────────
     def get_recent_files(self) -> list[str]:

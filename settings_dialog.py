@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 from libs.app_paths import resource_path
 from libs.file_formats import SUPPORTED_FORMATS, normalize_caption_extension
 from libs.huggingfacedl import HFDownloaderWorker
-from libs.i18n import tr
+from libs.i18n import get_dynamic_lang, tr
 from libs.settings_manager import settings
 from libs.shortcut_manager import PORTABLE, SHORTCUT_ACTIONS, ShortcutManager
 
@@ -321,8 +321,8 @@ class SettingsDialog(QDialog):
         lang_lbl = QLabel(tr("settings_ui_lang"))
         self.lang_combo = QComboBox()
 
-        languages = settings.get_supported_languages()
-        for code, label in languages:
+        languages = get_dynamic_lang() or {"en": "English"}
+        for code, label in languages.items():
             self.lang_combo.addItem(label, code)
 
         lang_layout.addWidget(lang_lbl)

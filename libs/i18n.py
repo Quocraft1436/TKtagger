@@ -79,13 +79,24 @@ def set_display_name_override(lang_code: str, display_name: str):
     _DISPLAY_NAMES_OVERRIDE[code] = display_name
 
 
+def _display_name_from(data, lang_code: str) -> str:
+    """Lấy tên hiển thị từ dữ liệu JSON ("language_name" hoặc "lang"), fallback là mã."""
+    if isinstance(data, dict):
+        for key in ("language_name", "lang"):
+            name = data.get(key)
+            if isinstance(name, str) and name.strip():
+                return name
+    return lang_code
+
+
 def get_dynamic_lang() -> dict:
     """
     Quét tự động thư mục lang/ và dữ liệu trong cache để trả về danh sách ngôn ngữ động.
 
     Ưu tiên lấy tên hiển thị từ:
       1. Đã set thủ công qua set_display_name_override()
-      2. Trường "lang" bên trong file JSON (ví dụ: {"lang": "Tiếng Việt"})
+      2. Trường "language_name" (hoặc "lang" kiểu cũ) trong file JSON,
+         ví dụ: {"language_name": "Tiếng Việt"}
       3. Tên mã ngôn ngữ (fallback)
 
     Trả về dict: { "vi": "Tiếng Việt", "en": "English", ... }
@@ -99,14 +110,14 @@ def get_dynamic_lang() -> dict:
             if filename.endswith(".json"):
                 lang_code = os.path.splitext(filename)[0]
                 data = _load_language(lang_code)
-                # Lấy thuộc tính "lang" trong JSON nếu có
-                display_name = data.get("lang", lang_code)
+                # Lấy tên hiển thị trong JSON nếu có
+                display_name = _display_name_from(data, lang_code)
                 dynamic_langs[lang_code] = display_name
 
     # 2. Bổ sung các ngôn ngữ đã được load/register động qua memory
     for lang_code, data in _LANG_CACHE.items():
         if lang_code not in dynamic_langs:
-            display_name = data.get("lang", lang_code) if isinstance(data, dict) else lang_code
+            display_name = _display_name_from(data, lang_code)
             dynamic_langs[lang_code] = display_name
 
     # 3. Ghi đè tên hiển thị nếu có tùy chỉnh từ người dùng

@@ -60,7 +60,7 @@ class LanguageTests(unittest.TestCase):
                         self.assertEqual(fields(data[key]), fields(english))
 
     def test_new_languages_have_native_names_and_real_translations(self):
-        supported = dict(settings.get_supported_languages())
+        supported = i18n.get_dynamic_lang()
         for code, name in NEW_LANGUAGES.items():
             with self.subTest(language=code):
                 data = json.loads((ROOT / 'lang' / f'{code}.json').read_text())
