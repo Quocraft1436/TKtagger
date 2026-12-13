@@ -6,7 +6,6 @@ import os
 import time
 import tempfile
 from pathlib import Path
-from libs.backup_manager import BACKUP_DIR
 from libs.file_formats import SUPPORTED_FORMATS, normalize_caption_extension
 
 
@@ -179,7 +178,7 @@ def populate_folder_tree(path: str) -> dict:
         children = []
         for item in sorted(os.listdir(path)):
             item_path = os.path.join(path, item)
-            if os.path.isdir(item_path) and item != BACKUP_DIR:
+            if os.path.isdir(item_path):
                 children.append(item_path)
                 tree.update(populate_folder_tree(item_path))
         tree[path] = children

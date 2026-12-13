@@ -1,14 +1,13 @@
 """Read image metadata and lazy tree branches without blocking the Qt thread."""
 import os
 from PySide6.QtCore import QObject, Signal, Slot, QRunnable, QThreadPool, Qt
-from libs.backup_manager import BACKUP_DIR
 from libs.file_ops import load_folder_images
 
 
 def child_directories(path):
     with os.scandir(path) as entries:
         return sorted(entry.path for entry in entries
-                      if entry.name != BACKUP_DIR and entry.is_dir(follow_symlinks=False))
+                      if entry.is_dir(follow_symlinks=False))
 
 
 class _Signals(QObject):

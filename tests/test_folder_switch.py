@@ -85,14 +85,8 @@ class FolderSwitchTests(unittest.TestCase):
         self.assertEqual(self.win.root_folder, str(self.b))
         self.assertNotIn(str(self.a), self.win._folder_cache)
 
-    def test_save_failure_retains_cache_and_navigation(self):
-        with patch('libs.file_ops.backup_folder', side_effect=OSError('backup unavailable')):
-            self.switch(QMessageBox.Yes)
-        self.assert_retained()
-
     def test_write_failure_retains_cache_and_navigation(self):
-        with patch('libs.file_ops.backup_folder'), \
-             patch('libs.file_ops._write_tags', side_effect=OSError('disk full')):
+        with patch('libs.file_ops._write_tags', side_effect=OSError('disk full')):
             self.switch(QMessageBox.Yes)
         self.assert_retained()
 
@@ -103,14 +97,11 @@ class FolderSwitchTests(unittest.TestCase):
             question.assert_called_once()
         return event
 
-    def test_failed_backup_or_write_prevents_close(self):
-        for target in ('libs.file_ops.backup_folder', 'libs.file_ops._write_tags'):
-            with self.subTest(target=target), \
-                 patch('libs.file_ops.backup_folder'), \
-                 patch(target, side_effect=OSError('save unavailable')):
-                event = self.close_with_reply(QMessageBox.Yes)
-                self.assertFalse(event.isAccepted())
-                self.assert_retained()
+    def test_failed_write_prevents_close(self):
+        with patch('libs.file_ops._write_tags', side_effect=OSError('save unavailable')):
+            event = self.close_with_reply(QMessageBox.Yes)
+        self.assertFalse(event.isAccepted())
+        self.assert_retained()
 
     def test_cancel_close_retains_cached_edits(self):
         event = self.close_with_reply(QMessageBox.Cancel)

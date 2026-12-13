@@ -19,8 +19,6 @@ def _collect_images(config: dict) -> list[Path]:
         base = root_folder if root_folder.is_dir() else target_folder
         paths: list[Path] = []
         for dirpath, _dirs, files in os.walk(base):
-            from libs.backup_manager import BACKUP_DIR
-            _dirs[:] = [d for d in _dirs if d != BACKUP_DIR]
             for f in sorted(files):
                 p = Path(dirpath) / f
                 if p.suffix.lower() in SUPPORTED_FORMATS:

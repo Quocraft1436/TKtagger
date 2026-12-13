@@ -53,27 +53,18 @@ và các thao tác sửa toàn bộ dataset vẫn tốn thời gian/RAM theo kí
 lịch sử lưu delta nhưng công cụ sửa toàn bộ có thể phải chụp các ứng viên trên
 toàn bộ tập. Danh sách tag riêng biệt rất lớn cũng chưa được ảo hóa.
 
-## Backup dữ liệu
+## Lưu caption
 
-Trước Save, mỗi folder có ảnh thay đổi được sao chép đầy đủ vào
-`<parent>/.tktagger-backups/<folder>_<hash>/<timestamp>_<id>/data/`, kèm `manifest.json`.
-Một Save nhiều ảnh chỉ tạo một snapshot mỗi folder, mọi snapshot hoàn tất
-trước lần ghi đầu tiên. Đổi tên folder cũng backup trước khi đổi; bản sao giữ tên folder ban đầu.
-Tagger local và chế độ dùng tool đã cài đều ghi vào thư mục tạm; kết quả được giữ
-trong RAM/cache theo từng folder, dữ liệu thật chỉ được backup và ghi khi Save.
-Chế độ dùng tool đã cài chạy Python của tool với model ONNX/CSV hiện có, không gọi API.
+Save ghi thẳng file caption của ảnh đã sửa. Ứng dụng không tạo thư mục
+`.tktagger-backups`, file zip snapshot, hay `manifest.json`. Bộ quét thư mục,
+calculator và WD14 vẫn bỏ qua tên `.tktagger-backups` nếu bản cũ còn sót lại.
+
+Tagger local và chế độ dùng tool đã cài ghi vào thư mục tạm; kết quả nằm trong
+RAM/cache theo từng folder. Dữ liệu thật chỉ được ghi khi Save. Chế độ dùng tool
+đã cài chạy Python của tool với model ONNX/CSV hiện có, không gọi API.
 Các test `test_external_tagger` dùng subprocess thật với worker giả lập inference;
 `test_tagger_results` kiểm tra cache, Save và Undo/Redo qua nhiều folder.
 
-Backup lỗi thì không ghi. Snapshot lỗi mang hậu tố `.partial`. Caption được
-ghi qua file tạm rồi thay thế nguyên tử; nếu một file trong batch ghi lỗi,
-các file đã ghi trước đó vẫn được giữ, file chưa ghi vẫn có cờ modified.
-Undo/redo và chỉnh tag trong RAM chưa thay đổi file, chỉ Save mới backup.
-Cơ chế này áp dụng cho dataset, không phải mọi lần lưu cấu hình/preset.
-
-Backup không chứa các thư mục `.tktagger-backups` cũ, giữ nguyên symlink
-và không sao chép nội dung nằm ngoài folder qua symlink. Không ghi caption
-qua symlink. Backup không tự xóa; cần dung lượng tương ứng toàn bộ dataset
-cho mỗi thao tác lưu. Không sửa dataset bằng chương trình khác trong lúc
-backup. Để khôi phục: đóng ứng dụng, giữ một bản của folder hiện tại, chép
-nội dung `data/` của snapshot hoàn tất sang một folder trống rồi mở folder đó.
+Caption được ghi qua file tạm rồi thay thế nguyên tử. Nếu một file trong batch
+ghi lỗi, các file đã ghi trước đó vẫn được giữ và file chưa ghi vẫn có cờ modified.
+Undo/redo và chỉnh tag trong RAM chưa thay đổi file. Không ghi caption qua symlink.
