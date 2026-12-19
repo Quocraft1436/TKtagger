@@ -34,8 +34,7 @@ def _scan_folders(root: str, caption_extension=".txt") -> list:
     results = []
     root = os.path.normpath(root)
     for dirpath, dirnames, _ in os.walk(root):
-        from libs.backup_manager import BACKUP_DIR
-        dirnames[:] = sorted(d for d in dirnames if d != BACKUP_DIR)
+        dirnames.sort()
         count = _count_tagged_images(dirpath, caption_extension)
         if count > 0:
             name = os.path.basename(dirpath)
