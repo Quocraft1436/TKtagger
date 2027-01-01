@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QIcon, QKeySequence
+from PySide6.QtGui import QIcon, QKeySequence, QPainter, QPalette
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QRadioButton,
+    QScrollArea,
     QSpinBox,
     QTabWidget,
     QTreeWidget,
@@ -66,7 +67,10 @@ class SettingsDialog(QDialog):
         tabs = QTabWidget()
 
         self.general_tab = self._create_general_tab()
-        tabs.addTab(self.general_tab, tr("settings_tab_general"))
+        general_scroll = QScrollArea()
+        general_scroll.setWidgetResizable(True)
+        general_scroll.setWidget(self.general_tab)
+        tabs.addTab(general_scroll, tr("settings_tab_general"))
 
         self.history_tab = self._create_history_tab()
         tabs.addTab(self.history_tab, tr("settings_tab_history"))
@@ -332,13 +336,14 @@ class SettingsDialog(QDialog):
 
         grid_group = QGroupBox(tr("settings_grid_group"))
         grid_layout = QVBoxLayout(grid_group)
-        self.grid_mode_combo = QComboBox()
-        self.grid_mode_combo.addItem(tr("settings_grid_classic"), "classic")
-        self.grid_mode_combo.addItem(tr("settings_grid_adaptive"), "adaptive")
-        grid_layout.addWidget(self.grid_mode_combo)
-        grid_hint = QLabel(tr("settings_grid_hint"))
-        grid_hint.setWordWrap(True)
-        grid_layout.addWidget(grid_hint)
+        grid_layout.addWidget(QLabel(tr("settings_grid_style")))
+        self.grid_style_combo = QComboBox()
+        self.grid_style_combo.addItem(tr("settings_grid_default"), "default")
+        self.grid_style_combo.addItem(tr("settings_grid_masonry"), "pinterest")
+        self.grid_style_combo.addItem(tr("settings_grid_id"), "id")
+        grid_layout.addWidget(self.grid_style_combo)
+        self.auto_columns = QCheckBox(tr("settings_grid_adaptive"))
+        grid_layout.addWidget(self.auto_columns)
         grid_layout.addWidget(QLabel(tr("settings_card_height")))
         self.card_height_combo = QComboBox()
         for key, mode in (
@@ -355,6 +360,11 @@ class SettingsDialog(QDialog):
 
         ext_group = QGroupBox(tr("settings_ext_group"))
         ext_layout = QVBoxLayout()
+        self.folder_lock_check = QCheckBox(tr("settings_folder_lock"))
+        ext_layout.addWidget(self.folder_lock_check)
+        lock_hint = QLabel(tr("settings_lock_hint"))
+        lock_hint.setWordWrap(True)
+        ext_layout.addWidget(lock_hint)
         ext_lbl = QLabel(tr("settings_ext_label"))
         ext_layout.addWidget(ext_lbl)
 
@@ -462,13 +472,11 @@ class SettingsDialog(QDialog):
                 if not path.lower().endswith(".json"):
                     path += ".json"
                 manager.export_file(path)
-            self.grid_mode_combo.setCurrentIndex(
-                max(
-                    0,
-                    self.grid_mode_combo.findData(
-                        self.main_window.image_grid.layout_mode
-                    ),
-                )
+            self.grid_style_combo.setCurrentIndex(
+                self.grid_style_combo.findData(self.main_window.image_grid.grid_style)
+            )
+            self.auto_columns.setChecked(
+                self.main_window.image_grid.layout_mode == "adaptive"
             )
             self.card_height_combo.setCurrentIndex(
                 max(
@@ -591,10 +599,15 @@ class SettingsDialog(QDialog):
         return widget
 
     def _load_settings(self):
-        mode = self.settings.value("grid_layout_mode", "classic")
-        self.grid_mode_combo.setCurrentIndex(
-            max(0, self.grid_mode_combo.findData(mode))
+        self.folder_lock_check.setChecked(
+            self.settings.value("folder_pid_lock", False, type=bool)
         )
+        style = self.settings.value("grid_style", "default")
+        self.grid_style_combo.setCurrentIndex(
+            max(0, self.grid_style_combo.findData(style))
+        )
+        mode = self.settings.value("grid_layout_mode", "classic")
+        self.auto_columns.setChecked(mode == "adaptive")
         height_mode = self.settings.value("grid_card_height", "medium")
         self.card_height_combo.setCurrentIndex(
             max(0, self.card_height_combo.findData(height_mode))
@@ -673,6 +686,16 @@ class SettingsDialog(QDialog):
             QMessageBox.warning(self, tr("ldl_error"), str(exc))
             return False
 
+        enabled = self.folder_lock_check.isChecked()
+        if hasattr(
+            self.main_window, "set_folder_lock"
+        ) and not self.main_window.set_folder_lock(enabled):
+            return False
+        self.settings.set_value("folder_pid_lock", enabled)
+        style = self.grid_style_combo.currentData()
+        self.settings.set_value("grid_style", style)
+        if hasattr(self.main_window, "image_grid"):
+            self.main_window.image_grid.set_grid_style(style)
         lang_code = self.lang_combo.currentData()
         if self.main_window and hasattr(self.main_window, "switch_language"):
             self.main_window.switch_language(lang_code)
@@ -686,7 +709,7 @@ class SettingsDialog(QDialog):
             )
 
         self.settings.set_value("max_history", self.history_spin.value())
-        mode = self.grid_mode_combo.currentData()
+        mode = "adaptive" if self.auto_columns.isChecked() else "classic"
         self.settings.set_value("grid_layout_mode", mode)
         if self.main_window and hasattr(self.main_window, "apply_grid_layout"):
             self.main_window.apply_grid_layout(mode)

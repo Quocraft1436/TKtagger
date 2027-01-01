@@ -2,6 +2,10 @@
 __pycache__/
 .venv/
 .env
+.codex
+.aws
+.agents
+.pytest_cache
 venv/
 
 # Thư mục lưu trữ và cấu hình cá nhân
@@ -11,6 +15,7 @@ todo.txt
 defualt_dictbook.json
 preset_user.json
 models/
+AGENTS.md
 
 # Local snapshots and generated test datasets
 backups/

@@ -24,7 +24,7 @@ class WorkspaceManager(QObject):
         self.timer.setInterval(1000)
         self.timer.timeout.connect(self._autosave)
         self.defaults = self.capture()
-        self.defaults['preferences'] = dict(grid_mode='classic', card_height='medium',
+        self.defaults['preferences'] = dict(grid_mode='classic', grid_style='default', card_height='medium',
                                             columns=3, tag_insert_order=0)
         window.installEventFilter(self)
         for dock in (window._folder_dock, window._tag_dock, window._preview_dock, window.history_dock):
@@ -83,6 +83,7 @@ class WorkspaceManager(QObject):
                     geometry=self._encode(window.saveGeometry()),
                     docks=self._encode(window.saveState(self.VERSION)),
                     preferences=dict(grid_mode=window.image_grid.layout_mode,
+                                     grid_style=window.image_grid.grid_style,
                                      card_height=window.image_grid.card_height_mode,
                                      columns=window.image_grid._manual_cols,
                                      tag_insert_order=window._order_tag_combo.currentIndex()))
@@ -101,6 +102,7 @@ class WorkspaceManager(QObject):
                     raise ValueError
             prefs = data['preferences']
             if (prefs['grid_mode'] not in ('classic', 'adaptive')
+                    or prefs.get('grid_style', 'default') not in ('default', 'pinterest', 'id')
                     or prefs['card_height'] not in ('medium', 'tall', 'full')
                     or type(prefs['columns']) is not int or not 1 <= prefs['columns'] <= 8
                     or type(prefs['tag_insert_order']) is not int or prefs['tag_insert_order'] not in (0, 1)):
@@ -118,6 +120,7 @@ class WorkspaceManager(QObject):
         prefs = data['preferences']
         window.image_grid.set_columns(prefs['columns'])
         window.apply_grid_layout(prefs['grid_mode'])
+        window.image_grid.set_grid_style(prefs.get('grid_style', 'default'))
         window.image_grid.set_card_height_mode(prefs['card_height'])
         window._sync_grid_columns(window.image_grid._cols)
         window._order_tag_combo.setCurrentIndex(prefs['tag_insert_order'])
@@ -140,6 +143,7 @@ class WorkspaceManager(QObject):
                 self._restore(previous)
                 raise
             settings.set_value('grid_layout_mode', data['preferences']['grid_mode'])
+            settings.set_value('grid_style', data['preferences'].get('grid_style', 'default'))
             settings.set_value('grid_card_height', data['preferences']['card_height'])
         finally:
             self._restoring = False

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal, QRect, QPoint, QTimer, Slot, QEvent
 from PySide6.QtGui import QPixmap, QIcon, QPainter, QColor, QFontMetrics, QFont, QPalette
 import time
+import heapq
 from bisect import bisect_right
 
 from libs.i18n import tr
@@ -61,12 +62,14 @@ class ImageCard(QFrame):
     render_finished = Signal(int, float)  # idx, elapsed_seconds
 
     def __init__(self, idx: int, img_data: dict, img_width: int = 200,
-                 tag_filters: dict = None, parent=None):
+                 tag_filters: dict = None, parent=None, *, style="default", image_height=None):
         super().__init__(parent)
         self._t_start = time.perf_counter()
         self.idx = idx
         self.img_data = img_data
         self.img_width = img_width
+        self.grid_style = style
+        self.image_height = image_height or img_width
         self.tag_filters = tag_filters or {}
         self._selected = False
         self.setObjectName("ImageCard")   # dùng cho CSS selector trong _set_border
@@ -106,9 +109,23 @@ class ImageCard(QFrame):
         # Image
         self.img_label = QLabel()
         self.img_label.setAlignment(Qt.AlignCenter)
-        self.img_label.setFixedSize(self.img_width, self.img_width)
+        self.img_label.setFixedSize(self.img_width, self.image_height)
         self._image_loaded = False
-        layout.addWidget(self.img_label, alignment=Qt.AlignCenter)
+        if self.grid_style == "id":
+            self.title = QLabel()
+            self.title.setTextFormat(Qt.PlainText)
+            self.title.setFixedHeight(22)
+            self.title.setMinimumWidth(0)
+            self.title.setStyleSheet("font-weight: bold; padding-left: 4px; border-left: 3px solid #2196F3;")
+            self.title.setToolTip(self.img_data.get("filename", ""))
+            layout.addWidget(self.title)
+            content = QHBoxLayout()
+            content.setSpacing(6)
+            content.addWidget(self.img_label, alignment=Qt.AlignTop)
+            layout.addLayout(content)
+        else:
+            content = layout
+            layout.addWidget(self.img_label, alignment=Qt.AlignCenter)
 
         # Thay thế hiển thị Tags cũ bằng TagRenderWidget mới
         self.tag_display = TagRenderWidget(self)
@@ -126,7 +143,7 @@ class ImageCard(QFrame):
         self.tag_scroll.setFixedHeight(120)
         self.tag_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.tag_scroll.setWidget(self.tag_display)
-        layout.addWidget(self.tag_scroll)
+        content.addWidget(self.tag_scroll)
         self.refresh_tags()
 
         # Tag entry row (Giữ nguyên như mã nguồn của bạn)
@@ -165,7 +182,10 @@ class ImageCard(QFrame):
         if image.isNull():
             self.img_label.setText("❌ Error")
         else:
-            self.img_label.setPixmap(QPixmap.fromImage(image))
+            pixmap = QPixmap.fromImage(image)
+            if self.grid_style == "pinterest":
+                pixmap = pixmap.scaled(self.img_label.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            self.img_label.setPixmap(pixmap)
         self.render_finished.emit(self.idx, time.perf_counter() - self._t_start)
 
     def mousePressEvent(self, event):
@@ -349,9 +369,16 @@ class ImageGrid(QWidget):
         self._cols = 3
         self._manual_cols = 3
         self.layout_mode = "classic"
+        self.grid_style = "default"
+        self._columns_by_section = []
+        self._ratios = {}
+        self._flow_timer = QTimer(self)
+        self._flow_timer.setSingleShot(True)
+        self._flow_timer.timeout.connect(self._reflow)
         self.card_height_mode = "medium"
         self._row_offsets = []
         self._img_width = 200
+        self._cell_width = 224
         self._cards: dict = {}
 
         self._sections = []
@@ -387,6 +414,7 @@ class ImageGrid(QWidget):
 
     def set_data(self, images: list, tag_filters: dict = None):
         self._images = images
+        self._ratios.clear()
         self._tag_filters = tag_filters or {}
         self._selected.clear()
         self._rebuild()
@@ -410,6 +438,26 @@ class ImageGrid(QWidget):
         else:
             self._change_layout(self._manual_cols, 200)
 
+    def set_grid_style(self, style):
+        style = style if style in ("default", "pinterest", "id") else "default"
+        if style != self.grid_style:
+            self.grid_style = style
+            self._change_layout(self._cols, self._img_width)
+
+    def _reflow(self):
+        if self.grid_style == "pinterest" and not self._reorder_timer.isActive():
+            self._change_layout(self._cols, self._img_width, keep_cards=True)
+
+    def _photo_size(self, idx):
+        width = self._img_width
+        if self.grid_style == "id":
+            side = max(1, round((self._cell_width - 30) * .30))
+            return side, side
+        if self.grid_style == "pinterest":
+            ratio = self._ratios.get(self._images[idx].get("path"), 1)
+            return width, max(1, round(width * min(2, max(.35, ratio))))
+        return width, width
+
     def set_card_height_mode(self, mode):
         mode = mode if mode in ("medium", "tall", "full") else "medium"
         if mode != self.card_height_mode:
@@ -420,8 +468,15 @@ class ImageGrid(QWidget):
         offsets = self._row_offsets[section]
         return min(len(offsets) - 2, max(0, bisect_right(offsets, offset) - 1))
 
+    def _column_width(self):
+        available = self.scroll_area.viewport().width() - 16
+        minimum = self._img_width + (24 if self.layout_mode == "classic" else 16)
+        return max(minimum, available // self._cols)
+
     def _adapt_layout(self):
         if self.layout_mode != "adaptive":
+            if self._column_width() != self._cell_width:
+                self._change_layout(self._cols, self._img_width)
             return
         available = max(1, self.scroll_area.viewport().width() - 16)
         cols = max(1, available // 224)
@@ -435,11 +490,22 @@ class ImageGrid(QWidget):
                      * max(0, self._virtual_height - view_height)
                      / max(1, self._container.height() - view_height))
 
-    def _change_layout(self, cols, image_width):
+    def _change_layout(self, cols, image_width, keep_cards=False):
         # Keep the first visible image at the same relative row position.
         top = self._logical_top()
         anchor = None
         for section_index, (start, indices) in enumerate(self._sections):
+            if self._columns_by_section:
+                columns = self._columns_by_section[section_index]
+                for offsets, positions in columns:
+                    if positions and start + offsets[-1] > top:
+                        row = max(0, bisect_right(offsets, top - start) - 1)
+                        fraction = max(0, top - start - offsets[row]) / (offsets[row + 1] - offsets[row])
+                        anchor = (indices, positions[row], fraction)
+                        break
+                if anchor:
+                    break
+                continue
             offsets = self._row_offsets[section_index]
             if start + offsets[-1] > top:
                 row = self._row_at(section_index, top - start)
@@ -450,14 +516,19 @@ class ImageGrid(QWidget):
                 break
         self._cols = cols
         self._img_width = image_width
-        self._row_height = image_width + (294 if self.card_height_mode == "tall" else 174)
-        self._rebuild(reuse_sections=not self._reorder_timer.isActive())
+        self._rebuild(reuse_sections=not self._reorder_timer.isActive(), keep_cards=keep_cards)
         if anchor:
             indices, position, fraction = anchor
             for section_index, (start, section) in enumerate(self._sections):
                 if section is indices:
-                    row = position // cols
-                    offsets = self._row_offsets[section_index]
+                    if self._columns_by_section:
+                        for offsets, positions in self._columns_by_section[section_index]:
+                            row = bisect_right(positions, position) - 1
+                            if row >= 0 and positions[row] == position:
+                                break
+                    else:
+                        row = position // cols
+                        offsets = self._row_offsets[section_index]
                     target = start + offsets[row] + fraction * (offsets[row + 1] - offsets[row])
                     height = self.scroll_area.viewport().height()
                     logical_range = max(1, self._virtual_height - height)
@@ -474,17 +545,23 @@ class ImageGrid(QWidget):
         self._tag_filters = active
         self._rebuild()
 
-    def _rebuild(self, reuse_sections=False):
+    def _rebuild(self, reuse_sections=False, keep_cards=False):
         if self._rebuilding:
             return
         self._reorder_timer.stop()
+        self._flow_timer.stop()
         self._rebuilding = True
         self.rebuild_count += 1
         try:
-            for card in self._cards.values():
-                card.hide()
-                card.deleteLater()
-            self._cards.clear()
+            if not keep_cards:
+                for card in self._cards.values():
+                    card.hide()
+                    card.deleteLater()
+                self._cards.clear()
+            else:
+                for idx, card in self._cards.items():
+                    card.image_height = self._photo_size(idx)[1]
+                    card.img_label.setFixedHeight(card.image_height)
             if not reuse_sections:
                 for header in self._headers:
                     header.deleteLater()
@@ -502,28 +579,58 @@ class ImageGrid(QWidget):
                     self._sections.append((0, indices))
             y = 8
             self._row_offsets = []
+            self._columns_by_section = []
             metrics = QFontMetrics(QFont("Consolas", 11))
             measured = {}
+            # Reserve the card gap, padding, selected border and scroll frame.
+            self._cell_width = self._column_width()
+            tag_width = self._cell_width - 28
+            bounded_height = 240 if self.card_height_mode == "tall" else 120
+            self._row_height = self._img_width + bounded_height + 54
+            if self.grid_style == "id":
+                side = self._photo_size(0)[0]
+                tag_width -= side + 6
+                self._row_height = max(side, bounded_height) + 79
+
+            def caption_height(idx):
+                if self.card_height_mode != "full":
+                    return bounded_height
+                tags = tuple(sorted(self._images[idx].get("tags", []),
+                                    key=lambda t: not self._tag_filters.get(t, False)))
+                if tags not in measured:
+                    if len(measured) >= 4096:
+                        measured.clear()
+                    measured[tags] = _tag_layout(tags, metrics, max(1, tag_width))[1]
+                return max(25, measured[tags]) + 8
+
             for section_index, (_, indices) in enumerate(self._sections):
                 if self._headers:
                     self._headers[section_index]._virtual_y = y
                     y += 32
                 self._sections[section_index] = (y, indices)
+                if self.grid_style == "pinterest" or (self.grid_style == "id" and self.card_height_mode == "full"):
+                    # Independent sorted offsets keep scrolling logarithmic per column.
+                    columns = [([0], []) for _ in range(self._cols)]
+                    heights = [(0, col) for col in range(self._cols)]
+                    for pos, idx in enumerate(indices):
+                        top, col = heights[0]
+                        if self.grid_style == "id":
+                            bottom = top + max(side, caption_height(idx)) + 79
+                        else:
+                            bottom = top + self._photo_size(idx)[1] + caption_height(idx) + 54
+                        columns[col][0].append(bottom)
+                        columns[col][1].append(pos)
+                        heapq.heapreplace(heights, (bottom, col))
+                    self._columns_by_section.append(columns)
+                    y += max(heights)[0]
+                    continue
                 rows = (len(indices) + self._cols - 1) // self._cols
                 if self.card_height_mode == "full":
                     offsets = [0]
                     for row in range(rows):
-                        tag_height = 25
-                        for idx in indices[row * self._cols:(row + 1) * self._cols]:
-                            tags = tuple(self._images[idx].get('tags', []))
-                            # Reordering active tags can change line wrapping.
-                            tags = tuple(t for t in tags if self._tag_filters.get(t, False)) + tuple(t for t in tags if not self._tag_filters.get(t, False))
-                            if tags not in measured:
-                                if len(measured) >= 4096:
-                                    measured.clear()
-                                measured[tags] = _tag_layout(tags, metrics, max(1, self._img_width - 8))[1]
-                            tag_height = max(tag_height, measured[tags])
-                        offsets.append(offsets[-1] + self._img_width + tag_height + 62)
+                        tag_height = max(map(caption_height, indices[row * self._cols:(row + 1) * self._cols]))
+                        height = self._img_width + tag_height + 54
+                        offsets.append(offsets[-1] + height)
                 else:
                     offsets = range(0, (rows + 1) * self._row_height, self._row_height)
                 self._row_offsets.append(offsets)
@@ -540,7 +647,7 @@ class ImageGrid(QWidget):
 
     def eventFilter(self, watched, event):
         if event.type() in (QEvent.Resize, QEvent.Show):
-            if self.layout_mode == "adaptive":
+            if self.layout_mode == "adaptive" or self.grid_style == "id" or self.card_height_mode == "full":
                 self._resize_timer.start()
             self._update_visible()
         return super().eventFilter(watched, event)
@@ -563,9 +670,18 @@ class ImageGrid(QWidget):
             if header.isVisible():
                 header.setGeometry(8, physical_top + header._virtual_y - top,
                                    max(300, self.scroll_area.viewport().width() - 16), 28)
-        width = max(self._img_width + 16, (self._container.width() - 16) // self._cols)
+        width = self._column_width()
         wanted = {}
         for section_index, (start, indices) in enumerate(self._sections):
+            if self._columns_by_section:
+                for col, (offsets, positions) in enumerate(self._columns_by_section[section_index]):
+                    first = max(0, bisect_right(offsets, top - start) - 2)
+                    last = min(len(positions), bisect_right(offsets, bottom - start) + 1)
+                    for row in range(first, last):
+                        idx = indices[positions[row]]
+                        wanted[idx] = (8 + col * width, start + offsets[row],
+                                       offsets[row + 1] - offsets[row])
+                continue
             offsets = self._row_offsets[section_index]
             rows = len(offsets) - 1
             if bottom < start or top > start + offsets[-1]:
@@ -588,22 +704,37 @@ class ImageGrid(QWidget):
             if card is None:
                 card = self._make_card(idx, self._images[idx])
                 card.setParent(self._container)
-            card.tag_scroll.setFixedHeight(row_height - self._img_width - 54)
+            if self.grid_style == "id":
+                name = card.img_data.get("filename", "")
+                title = f"#{idx + 1:04d}   {name}"
+                card.title.setText(card.title.fontMetrics().elidedText(title, Qt.ElideMiddle, max(1, width - 36)))
+                card.tag_scroll.setFixedHeight(row_height - 79)
+            else:
+                card.tag_scroll.setFixedHeight(row_height - card.image_height - 54)
             card.tag_scroll.setVerticalScrollBarPolicy(
                 Qt.ScrollBarAlwaysOff if self.card_height_mode == "full" else Qt.ScrollBarAsNeeded)
             card.setGeometry(x, physical_top + y - top, width - 10, row_height - 10)
             card.show()
-            keys.append((self._images[idx].get('path', ''), self._img_width))
+            keys.append((self._images[idx].get('path', ''), card.img_width))
         self.thumbnails.set_visible(keys)
 
     @Slot(object, object)
     def _thumbnail_ready(self, key, image):
+        if self.grid_style == "pinterest" and not image.isNull():
+            ratio = image.height() / image.width()
+            if self._ratios.get(key[0], 1) != ratio:
+                self._ratios[key[0]] = ratio
+                if not self._flow_timer.isActive():
+                    self._flow_timer.start(60)
         for card in self._cards.values():
             if (card.img_data.get('path', ''), card.img_width) == key:
+                if self.grid_style == "pinterest" and card.image_height != self._photo_size(card.idx)[1]:
+                    continue
                 card.set_thumbnail(image)
 
     def _make_card(self, idx: int, img: dict) -> ImageCard:
-        card = ImageCard(idx, img, self._img_width, self._tag_filters)
+        width, height = self._photo_size(idx)
+        card = ImageCard(idx, img, width, self._tag_filters, style=self.grid_style, image_height=height)
         card.selection_changed.connect(self._on_card_selection)
         card.tag_added.connect(self.tag_add_requested)
         card.tag_remove_requested.connect(self._on_tag_remove)

@@ -77,7 +77,7 @@ def save_tags(txt_path: str, tags: list) -> bool:
         return False
 
 
-def _write_tags(file_path, tags):
+def _write_tags(file_path, tags, *, before_replace=None):
     """Replace the caption file atomically."""
     target = Path(file_path)
     normalize_caption_extension(target.suffix)
@@ -93,10 +93,20 @@ def _write_tags(file_path, tags):
             os.fsync(f.fileno())
         if target.exists():
             os.chmod(temporary, target.stat().st_mode & 0o777)
+        if before_replace:
+            before_replace()
         os.replace(temporary, target)
     finally:
         if temporary and os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def _file_version(path):
+    try:
+        info = os.stat(path)
+    except FileNotFoundError:
+        return None
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
 def load_folder_images(folder: str, extension: str = None) -> list:
@@ -119,10 +129,14 @@ def load_folder_images(folder: str, extension: str = None) -> list:
             if file.lower().endswith(SUPPORTED_FORMATS):
                 img_path = os.path.join(folder, file)
                 txt_path = os.path.splitext(img_path)[0] + '.txt'  # Store base path
+                caption = os.path.splitext(img_path)[0] + '.' + ext
+                version = _file_version(caption)
                 tags = load_tags(txt_path, extension=ext)
                 images.append({
                     'path': img_path,
+                    'image_version': _file_version(img_path),
                     'txt_path': txt_path,
+                    'caption_version': (ext, version),
                     'tags': tags,
                     'filename': file,
                     'modified': False,
@@ -140,7 +154,16 @@ def load_folder_images(folder: str, extension: str = None) -> list:
     return images
 
 
-def save_all_images(images: list) -> int:
+def _check_version(img, ext):
+    from libs.i18n import tr
+    path = os.path.splitext(img['txt_path'])[0] + '.' + ext
+    if (img.get('caption_version') != (ext, _file_version(path))
+            or not img.get('image_version')
+            or img['image_version'] != _file_version(img['path'])):
+        raise OSError(tr("caption_changed", path=path))
+
+
+def save_all_images(images: list, *, check_external=False) -> int:
     """
     Lưu tất cả ảnh đã thay đổi vào file với extension được cài đặt.
     
@@ -152,10 +175,19 @@ def save_all_images(images: list) -> int:
     """
     pending = [img for img in images if img.get('modified', False)]
     ext = normalize_caption_extension(_get_tag_extension())
+    if check_external:
+        # Reject known conflicts before writing any file. A long batch can
+        # still race with external editors, so check again at replacement.
+        for img in pending:
+            _check_version(img, ext)
     count = 0
     for img in pending:
         file_path = os.path.splitext(img['txt_path'])[0] + '.' + ext
-        _write_tags(file_path, img['tags'])
+        if check_external:
+            _write_tags(file_path, img['tags'], before_replace=lambda: _check_version(img, ext))
+        else:
+            _write_tags(file_path, img['tags'])
+        img['caption_version'] = (ext, _file_version(file_path))
         img['modified'] = False
         count += 1
     return count

@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 from dialogs import AboutDialog, ExportZipDialog
 from history_window import HistoryWindow
 from image_grid import ImageGrid
+from libs.folder_locks import FolderLocks
 from libs.file_ops import load_folder_images, save_all_images
 from libs.folder_loader import FolderLoader
 from libs.handle_export_zip import run_export_zip
@@ -67,6 +68,7 @@ class MainWindow(QMainWindow):
         self.all_folder_tags: list = []
         self.folder_tag_counts: dict = {}
         self._folder_cache: dict[str, list] = {}
+        self.folder_locks = FolderLocks(settings.value("folder_pid_lock", False, type=bool))
 
         # Load max history from settings
         max_history_setting = int(settings.value("max_history", "256"))
@@ -410,6 +412,7 @@ class MainWindow(QMainWindow):
 
         # Image grid
         self.image_grid = ImageGrid()
+        self.image_grid.set_grid_style(settings.value("grid_style", "default"))
         self.image_grid.selection_changed.connect(self._on_selection_changed)
         self.image_grid.tag_add_requested.connect(self._on_individual_tag_add)
         self.image_grid.tag_insert_requested.connect(self._insert_tag_to_global)
@@ -611,11 +614,36 @@ class MainWindow(QMainWindow):
         token = self.folder_loader.request(item.data(0, Qt.UserRole))
         self._tree_requests[token] = item
 
+    def set_folder_lock(self, enabled):
+        if enabled == self.folder_locks.enabled:
+            return True
+        if self._pending_folder or getattr(self, "_tagging_running", False):
+            QMessageBox.warning(self, tr("ldl_error"), tr("waifu_wait_running"))
+            return False
+        replacement = FolderLocks(enabled)
+        if enabled:
+            try:
+                replacement.acquire(self._folder_cache)
+            except OSError as exc:
+                QMessageBox.warning(self, tr("ldl_error"), str(exc))
+                return False
+        self.folder_locks.retain()
+        self.folder_locks = replacement
+        return True
+
     def _request_folder(self, folder, new_root=False):
         if getattr(self, "_pending_folder", None):
             return
         if not hasattr(self, "folder_loader"):
             return self._load_folder(folder)
+        if hasattr(self, "folder_locks"):
+            try:
+                self.folder_locks.acquire([folder])
+            except OSError as exc:
+                QMessageBox.warning(self, tr("ldl_error"), str(exc))
+                if self.current_folder:
+                    self._highlight_tree_item(self.current_folder)
+                return
         if not new_root and folder in self._folder_cache:
             self._load_folder(folder)
             return
@@ -657,6 +685,8 @@ class MainWindow(QMainWindow):
         self._loading_controls = []
         self._act_waifu.setEnabled(not getattr(self, "_tagging_running", False))
         if payload.get("error"):
+            if hasattr(self, "folder_locks") and not getattr(self, "_tagging_running", False):
+                self.folder_locks.retain(self._folder_cache)
             QMessageBox.critical(self, tr("ldl_error"), payload["error"])
             if self.current_folder:
                 self._highlight_tree_item(self.current_folder)
@@ -678,6 +708,8 @@ class MainWindow(QMainWindow):
         )
         self.current_folder = folder
         self._folder_cache[folder] = self.images
+        if hasattr(self, "folder_locks") and not getattr(self, "_tagging_running", False):
+            self.folder_locks.retain(self._folder_cache)
         self._load_all_folder_tags()
         self.statusBar().showMessage(
             tr("status_loaded", count=len(self.images), folder=folder)
@@ -827,7 +859,11 @@ class MainWindow(QMainWindow):
                 all_images.extend(cached)
 
         try:
-            count = save_all_images(all_images)
+            locks = getattr(self, "folder_locks", None)
+            if locks:
+                locks.acquire({os.path.dirname(img["txt_path"]) for img in all_images
+                               if img.get("modified")})
+            count = save_all_images(all_images, check_external=bool(locks and locks.enabled))
         except Exception as exc:
             QMessageBox.critical(self, "Save failed", f"Save failed: {exc}")
             return False
@@ -1356,6 +1392,17 @@ class MainWindow(QMainWindow):
             try:
                 from tools.external_tagger import run_external_tagger
 
+                # Lock recursive targets before inference, including unopened
+                # folders. Snapshot their captions before the worker reads them.
+                snapshots = {}
+                locks = getattr(self, "folder_locks", None)
+                if locks and config.get("include_subfolders"):
+                    from libs.tagger_images import _collect_images
+                    targets = {str(path.parent.absolute()) for path in _collect_images(config)}
+                    locks.acquire(targets)
+                    if locks.enabled:
+                        for folder in targets - cached_folders:
+                            snapshots[folder] = load_folder_images(folder, extension=extension)
                 target_func = run_external_tagger
                 results = target_func(
                     config, lambda c, t, m: self.tagging_progress.emit(f"[{c}/{t}] {m}")
@@ -1372,9 +1419,8 @@ class MainWindow(QMainWindow):
                         continue
                     folder = os.path.dirname(os.path.abspath(item["path"]))
                     if folder not in prepared:
-                        item["_folder_images"] = load_folder_images(
-                            folder, extension=extension
-                        )
+                        item["_folder_images"] = (snapshots[folder] if folder in snapshots
+                                                  else load_folder_images(folder, extension=extension))
                         prepared.add(folder)
                 self.tagging_completed.emit(results or [])
             except Exception as exc:
@@ -1384,6 +1430,8 @@ class MainWindow(QMainWindow):
 
     def _finish_tagging_job(self):
         self._tagging_running = False
+        if hasattr(self, "folder_locks") and not self._pending_folder:
+            self.folder_locks.retain(self._folder_cache)
         self._act_waifu.setEnabled(not bool(getattr(self, "_pending_folder", None)))
 
     @Slot(str)
@@ -1416,6 +1464,8 @@ class MainWindow(QMainWindow):
             if "_folder_images" in item:
                 prepared_images[folder] = item["_folder_images"]
 
+        if hasattr(self, "folder_locks"):
+            self.folder_locks.acquire(grouped)
         updated_count = 0
         for folder, tags_by_path in grouped.items():
             if self.current_folder and os.path.abspath(self.current_folder) == folder:
@@ -1642,3 +1692,6 @@ class MainWindow(QMainWindow):
             event.accept()
         if event.isAccepted() and hasattr(self, "workspace"):
             self.workspace.finish_close()
+        if event.isAccepted() and hasattr(self, "folder_locks"):
+            self._pending_folder = None
+            self.folder_locks.retain()

@@ -101,7 +101,7 @@ class LargeGridTests(unittest.TestCase):
         with patch.object(settings, "_settings", backend):
             settings.language = "en"
             dialog = SettingsDialog(main_window=window)
-            dialog.grid_mode_combo.setCurrentIndex(dialog.grid_mode_combo.findData("adaptive"))
+            dialog.auto_columns.click()
             dialog.card_height_combo.setCurrentIndex(dialog.card_height_combo.findData("full"))
             self.assertTrue(dialog._save_settings())
             self.assertEqual(self.grid.layout_mode, "adaptive")
@@ -109,15 +109,36 @@ class LargeGridTests(unittest.TestCase):
             self.assertFalse(window.col_spin.isEnabled())
             self.assertEqual(QSettings(backend.fileName(), QSettings.IniFormat).value("grid_layout_mode"), "adaptive")
             reopened = SettingsDialog(main_window=window)
-            self.assertEqual(reopened.grid_mode_combo.currentData(), "adaptive")
+            self.assertTrue(reopened.auto_columns.isChecked())
             self.assertEqual(reopened.card_height_combo.currentData(), "full")
             self.assertEqual(QSettings(backend.fileName(), QSettings.IniFormat).value("grid_card_height"), "full")
-            reopened.grid_mode_combo.setCurrentIndex(reopened.grid_mode_combo.findData("classic"))
+            reopened.auto_columns.click()
             self.assertTrue(reopened._save_settings())
             self.assertTrue(window.col_spin.isEnabled())
             dialog.close()
             reopened.close()
         window.close()
+
+    def test_side_cards_fit_actual_width_and_individual_captions(self):
+        self.grid.resize(1650, 800)
+        self.images[0]["tags"] = ["sample tag"] * 45
+        self.grid.set_grid_style("id")
+        self.grid.set_card_height_mode("full")
+        QTest.qWait(150)
+        for width in (1650, 1050):
+            self.grid.resize(width, 800)
+            QTest.qWait(150)
+            card = self.grid._cards[0]
+            self.assertAlmostEqual(card.img_width / (card.width() - 20), .30, delta=.01)
+            self.assertLess(self.grid._cards[1].height(), card.height())
+            self.assertLessEqual(self.grid._cards[3].y(), card.geometry().bottom())
+            spare = card.tag_scroll.viewport().height() - card.tag_display.minimumHeight()
+            self.assertGreaterEqual(spare, 0)
+            self.assertLess(spare, 32)
+            if width == 1650:
+                wide_height = card.height()
+            else:
+                self.assertGreater(card.height(), wide_height)
 
     def test_height_modes_expand_tags_and_full_rows_remain_virtual(self):
         self.grid._cards[0].toggle_select()
